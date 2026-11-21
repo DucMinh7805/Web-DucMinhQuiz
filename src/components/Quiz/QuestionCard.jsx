@@ -28,6 +28,8 @@ export default function QuestionCard({
   question,
   options,
   selectedAnswer,
+  draftAnswer,
+  onDraftAnswer,
   mode, // 'tutor' | 'exam'
   eliminatedOptions = {},
   onSelectOption,
@@ -63,7 +65,9 @@ export default function QuestionCard({
     return String(selectedAnswer).split('|').map(s => s.trim()).filter(Boolean);
   }, [selectedAnswer]);
 
-  const isAnswered = selectedAnswer !== undefined && selectedAnswer !== null;
+  const isAnswered = Array.isArray(selectedAnswer)
+    ? selectedAnswer.length > 0
+    : selectedAnswer !== undefined && selectedAnswer !== null && String(selectedAnswer).trim() !== '';
 
   // Kiểm tra tính đúng đắn của toàn bộ câu hỏi
   const isCorrect = useMemo(() => {
@@ -76,17 +80,17 @@ export default function QuestionCard({
     if (isAnswered) {
       setMultiSelected(userAnswersList);
     } else {
-      setMultiSelected([]);
+      setMultiSelected(Array.isArray(draftAnswer) ? draftAnswer : []);
     }
-  }, [questionIndex, selectedAnswer, isAnswered, userAnswersList]);
+  }, [questionIndex, selectedAnswer, draftAnswer, isAnswered, userAnswersList]);
 
   // Sync shortAnswerText với selectedAnswer khi chuyển câu (controlled input)
   useEffect(() => {
     const isShortAnswer = question?.type === 'short_answer' || question?.type === 'fill_in_blank';
     setShortAnswerText(
-      (isAnswered && isShortAnswer) ? String(selectedAnswer) : ''
+      isShortAnswer ? String(isAnswered ? selectedAnswer : draftAnswer || '') : ''
     );
-  }, [questionIndex, question?.type, selectedAnswer, isAnswered]);
+  }, [questionIndex, question?.type, selectedAnswer, draftAnswer, isAnswered]);
 
   useEffect(() => {
     setShowExplanation(false);
@@ -138,6 +142,7 @@ export default function QuestionCard({
         : [...multiSelected, opt];
       
       setMultiSelected(updated);
+      onDraftAnswer?.(updated);
       
       if (mode === 'exam') {
         onSelectOption(updated);
@@ -246,6 +251,7 @@ export default function QuestionCard({
                       onChange={(e) => {
                         const nextValue = e.target.value;
                         setShortAnswerText(nextValue);
+                        onDraftAnswer?.(nextValue);
                         // Thi thử cho phép chuyển câu tự do, nên lưu ngay từng lần
                         // nhập để không mất đáp án nếu người dùng chưa bấm Nộp.
                         if (mode === 'exam') onSelectOption(nextValue);

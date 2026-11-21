@@ -1,7 +1,8 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ChevronLeft, Clock, BarChart,
-  Sparkles, X, CheckCircle2, Lock, HelpCircle, Flag
+  Sparkles, X, CheckCircle2, Lock, HelpCircle, Flag, Layers, Search
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate, useParams, useOutletContext } from 'react-router-dom';
@@ -39,6 +40,25 @@ export default function DeckSelectionPage() {
   const [selectedDeckForModal, setSelectedDeckForModal] = useState(null);
   const [isUnlockModalOpen, setIsUnlockModalOpen] = useState(false);
   const [reportDeck, setReportDeck] = useState(null);
+  const [selectedPaths, setSelectedPaths] = useState([]);
+  const [modalTab, setModalTab] = useState('settings');
+  const [draftPaths, setDraftPaths] = useState([]);
+  const [deckSearch, setDeckSearch] = useState('');
+  const [customWeights, setCustomWeights] = useState(null);
+  const [draftCustomRatio, setDraftCustomRatio] = useState(false);
+  const [draftWeights, setDraftWeights] = useState({});
+  const equalPercentages = paths => Object.fromEntries(paths.map((path, index) => [path, (Math.floor(10000 / paths.length) + (index < 10000 % paths.length ? 1 : 0)) / 100]));
+  const setDraftSelection = paths => {
+    setDraftPaths(paths);
+    setDraftWeights(equalPercentages(paths));
+  };
+  const draftRatioTotal = draftPaths.reduce((sum, path) => sum + (Number(draftWeights[path]) || 0), 0);
+  const validDraftRatio = !draftCustomRatio || (Math.abs(draftRatioTotal - 100) < 0.000001 && draftPaths.every(path => Number.isFinite(Number(draftWeights[path])) && Number(draftWeights[path]) >= 0 && Number(draftWeights[path]) <= 100));
+  useEffect(() => {
+    setSelectedPaths([]);
+    setSelectedDeckForModal(null);
+    setActiveTag('all');
+  }, [id]);
   const [sessionConfig, setSessionConfig] = useState({
     mode: 'tutor',
     shuffle: true,
@@ -54,6 +74,22 @@ export default function DeckSelectionPage() {
     () => (Array.isArray(subject?.decks) ? subject.decks : []),
     [subject]
   );
+  const pickerDecks = selectedDeckForModal
+    ? [selectedDeckForModal, ...decks.filter(deck => deck.path && deck.path !== selectedDeckForModal.path)]
+      .filter(deck => normalizeKey(deck.title || deck.name || '').includes(normalizeKey(deckSearch)))
+    : [];
+
+  useEffect(() => {
+    if (!selectedDeckForModal) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const closeOnEscape = event => { if (event.key === 'Escape') setSelectedDeckForModal(null); };
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [selectedDeckForModal]);
 
   // 1. Trích xuất tất cả các Tag từ cột F (tab Upde)
   const { availableTags, totalQuestions } = useMemo(() => {
@@ -342,6 +378,9 @@ export default function DeckSelectionPage() {
                           return;
                         }
                         setSelectedDeckForModal(deck);
+                        setSelectedPaths([deck.path]);
+                        setCustomWeights(null);
+                        setModalTab('settings');
                         setSessionConfig({
                           mode: 'tutor',
                           shuffle: true,
@@ -375,39 +414,99 @@ export default function DeckSelectionPage() {
       {/* ========================================================================= */}
       {/* 4. MODAL THIẾT LẬP BUỔI THI (UI/UX PRO MAX - RỘNG RÃI & CÔNG TẮC SWITCH) */}
       {/* ========================================================================= */}
-      {selectedDeckForModal && (
+      {selectedDeckForModal && createPortal(
         <div 
-          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-md flex items-center justify-center p-4 sm:p-6 animate-in fade-in duration-200"
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 animate-in fade-in duration-200"
           onClick={() => setSelectedDeckForModal(null)}
         >
           <div 
-            className="bg-white/95 dark:bg-[#0c1222]/95 backdrop-blur-2xl rounded-3xl p-6 sm:p-8 max-w-2xl sm:max-w-3xl w-full border border-slate-200/80 dark:border-white/10 shadow-2xl space-y-6"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="quiz-session-title"
+            className={`flex w-full max-w-3xl max-h-[calc(100dvh-1rem)] flex-col gap-4 overflow-hidden rounded-2xl border border-slate-200/80 bg-white/95 p-4 shadow-2xl backdrop-blur-2xl dark:border-white/10 dark:bg-[#0c1222]/95 sm:max-h-[calc(100dvh-2rem)] sm:rounded-3xl sm:p-6 ${modalTab === 'decks' ? 'h-[min(52rem,calc(100dvh-1rem))] sm:h-[min(52rem,calc(100dvh-2rem))]' : ''}`}
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal Header */}
-            <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-white/10">
+            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-100 pb-3 dark:border-white/10">
               <div className="min-w-0 pr-4">
-                <h3 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white truncate">
-                  {selectedDeckForModal.name || selectedDeckForModal.id}
+                <h3 id="quiz-session-title" className="text-lg sm:text-xl font-semibold text-slate-900 dark:text-white break-words">
+                  {modalTab === 'decks' ? 'Chọn đề để gộp' : selectedPaths.length > 1 ? 'Test tổng hợp' : selectedDeckForModal.title || selectedDeckForModal.name || selectedDeckForModal.id}
                 </h3>
               </div>
               <button
                 type="button"
+                aria-label="Đóng cấu hình làm bài"
                 onClick={() => setSelectedDeckForModal(null)}
-                className="p-2 rounded-2xl bg-slate-100 dark:bg-white/5 hover:bg-slate-200 dark:hover:bg-white/10 text-slate-400 hover:text-slate-800 dark:hover:text-white transition-colors shrink-0"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-slate-100 text-slate-500 transition-colors hover:bg-slate-200 hover:text-slate-800 dark:bg-white/5 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
+            {modalTab === 'decks' ? (
+              <div className="flex min-h-0 flex-1 flex-col gap-3">
+                <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain pr-1">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-slate-400" />
+                  <input type="search" aria-label="Tìm đề để gộp" placeholder="Tìm tên đề..." value={deckSearch} onChange={event => setDeckSearch(event.target.value)} className="min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-3 text-base text-slate-900 outline-none focus:border-teal-500 dark:border-white/10 dark:bg-white/5 dark:text-white sm:text-[15px]" />
+                </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button type="button" onClick={() => setDraftSelection(decks.filter(deck => deck.path).map(deck => deck.path).slice(0, 200))} className="min-h-11 rounded-lg bg-teal-50 px-3 py-2 text-[15px] font-bold text-teal-700 dark:bg-teal-500/10 dark:text-teal-300">Gộp tất cả</button>
+                    <button type="button" onClick={() => setDraftSelection([selectedDeckForModal.path])} className="min-h-11 rounded-lg px-3 py-2 text-[15px] font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/5">Bỏ chọn thêm</button>
+                  </div>
+                  <div className="flex flex-wrap justify-between gap-2 text-[15px] font-semibold text-slate-600 dark:text-slate-300" aria-live="polite">
+                    <span>Đã chọn {draftPaths.length} đề</span>
+                </div>
+                  <div className="space-y-2 text-[15px] leading-6 text-slate-600 dark:text-slate-300">
+                    <label className="flex min-h-11 cursor-pointer items-center gap-3 font-semibold"><input type="checkbox" checked={draftCustomRatio} onChange={event => setDraftCustomRatio(event.target.checked)} className="quiz-round-checkbox shrink-0" />Tùy chỉnh tỉ lệ % theo đề</label>
+                    {draftCustomRatio && <p className={validDraftRatio ? '' : 'font-semibold text-rose-600 dark:text-rose-400'} aria-live="polite">Tổng tỉ lệ: {Number(draftRatioTotal.toFixed(2))}% · Cần đủ 100%.</p>}
+                  </div>
+                <div className="space-y-2">
+                  {pickerDecks.map(deck => {
+                    const isPrimary = deck.path === selectedDeckForModal.path;
+                    const checked = draftPaths.includes(deck.path);
+                    return (
+                      <div key={deck.path} className={`flex flex-col gap-2 rounded-xl border p-3 transition-colors sm:flex-row sm:items-center sm:gap-3 ${checked ? 'border-teal-200 bg-teal-50/70 dark:border-teal-500/30 dark:bg-teal-500/10' : 'border-slate-200/70 hover:bg-slate-50 dark:border-white/10 dark:hover:bg-white/5'}`}>
+                        <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
+                        <input type="checkbox" aria-label={`Gộp ${deck.title || deck.name}`} checked={checked} disabled={isPrimary || (!checked && draftPaths.length >= 200)} onChange={event => {
+                          const isChecked = event.target.checked;
+                          setDraftSelection(isChecked ? [...new Set([...draftPaths, deck.path])] : draftPaths.filter(path => path !== deck.path));
+                        }} className="quiz-round-checkbox shrink-0" />
+                        <span className="min-w-0 flex-1">
+                          <span className="block break-words text-[15px] font-semibold leading-6 text-slate-800 dark:text-slate-100 sm:text-[15px]">{deck.title || deck.name}</span>
+                          {isPrimary && <span className="mt-1 block text-[13px] text-slate-500 dark:text-slate-400">Đề đang mở</span>}
+                        </span>
+                        </label>
+                        {checked && draftCustomRatio && <span className="flex shrink-0 items-center gap-2 self-end text-[15px] text-slate-600 dark:text-slate-300 sm:self-auto"><span className="sm:hidden">Tỉ lệ</span><input type="number" inputMode="decimal" min="0" max="100" step="0.01" aria-label={`Tỉ lệ ${deck.title || deck.name}`} value={draftWeights[deck.path] ?? 0} onChange={event => setDraftWeights(previous => ({ ...previous, [deck.path]: event.target.value === '' ? '' : Number(event.target.value) }))} className="min-h-11 w-20 rounded-lg border border-slate-200 bg-white p-2 text-right text-base text-slate-900 outline-none focus:border-teal-500 dark:border-white/10 dark:bg-slate-900 dark:text-white" />%</span>}
+                      </div>
+                    );
+                  })}
+                  {pickerDecks.length === 0 && <p className="py-8 text-center text-[15px] text-slate-500">Không tìm thấy đề phù hợp.</p>}
+                </div>
+                </div>
+                <div className="flex shrink-0 gap-2 border-t border-slate-200 pt-3 dark:border-white/10 sm:gap-3">
+                  <button type="button" onClick={() => setModalTab('settings')} className="rounded-xl bg-slate-100 px-4 py-3 text-[15px] font-bold text-slate-600 dark:bg-white/5 dark:text-slate-300">Quay lại</button>
+                    <button type="button" disabled={!validDraftRatio} onClick={() => { setSelectedPaths(draftPaths); setCustomWeights(draftCustomRatio ? Object.fromEntries(draftPaths.map(path => [path, Number(draftWeights[path])])) : null); setModalTab('settings'); }} className="min-h-11 min-w-0 flex-1 rounded-xl bg-teal-600 px-3 py-3 text-[15px] font-bold text-white hover:bg-teal-700 disabled:cursor-not-allowed disabled:opacity-40 sm:px-4">{draftPaths.length > 1 ? 'Gộp ngẫu nhiên' : 'Áp dụng'}</button>
+                </div>
+              </div>
+            ) : (
+            <>
+            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain pr-1">
+            {decks.filter(deck => deck.path).length > 1 && (
+              <button type="button" onClick={() => { setDraftPaths([...selectedPaths]); setDraftCustomRatio(Boolean(customWeights)); setDraftWeights(customWeights || equalPercentages(selectedPaths)); setDeckSearch(''); setModalTab('decks'); }} className="flex w-full items-center gap-3 rounded-2xl border border-slate-200/70 px-4 py-3 text-left transition-colors hover:border-teal-300 hover:bg-teal-50/50 dark:border-white/10 dark:hover:bg-teal-500/5">
+                <Layers className="h-4 w-4 shrink-0 text-teal-600 dark:text-teal-400" />
+                <span className="flex-1 text-[15px] font-semibold text-slate-700 dark:text-slate-200">{selectedPaths.length > 1 ? `Đã chọn ${selectedPaths.length} đề` : 'Gộp thêm đề'}</span>
+                <span className="text-[13px] font-bold text-teal-700 dark:text-teal-400">{selectedPaths.length > 1 ? 'Chỉnh sửa' : 'Chọn đề'}</span>
+              </button>
+            )}
             {/* 3 Công Tắc Chuyển Đổi (Toggle Switch Layout - Kích Thước Bằng Nhau Tuyệt Đối) */}
             <div className="space-y-4">
               
               {/* Công tắc 1: Chế độ làm bài (Luyện tập ⟷ Thi thử) */}
               <div className="p-4 sm:p-5 rounded-2xl bg-slate-50/80 dark:bg-white/5 border border-slate-200/60 dark:border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                  <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">Chế độ</h4>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  <h4 className="text-[15px] font-semibold text-slate-900 dark:text-white">Chế độ</h4>
+                  <p className="text-[15px] leading-6 text-slate-600 dark:text-slate-300 mt-0.5">
                     {sessionConfig.mode === 'tutor' 
                       ? 'Tự học: Xem đáp án & giải thích sau từng câu' 
                       : 'Thi thử: Tính giờ (1.5 phút/câu), xem điểm khi nộp bài'}
@@ -415,11 +514,11 @@ export default function DeckSelectionPage() {
                 </div>
 
                 {/* Capsule Switch (Chuẩn kích thước w-60 h-11) */}
-                <div className="inline-flex p-1 w-60 h-11 rounded-2xl bg-slate-200/70 dark:bg-black/30 border border-slate-300/40 dark:border-white/10 shrink-0 self-start sm:self-auto items-center">
+                <div className="inline-flex p-1 w-full sm:w-60 h-11 rounded-2xl bg-slate-200/70 dark:bg-black/30 border border-slate-300/40 dark:border-white/10 shrink-0 self-start sm:self-auto items-center">
                   <button
                     type="button"
                     onClick={() => setSessionConfig(prev => ({ ...prev, mode: 'tutor' }))}
-                    className={`w-1/2 h-full flex items-center justify-center rounded-xl text-xs font-black transition-all ${
+                    className={`w-1/2 h-full flex items-center justify-center rounded-xl text-[15px] font-semibold transition-all ${
                       sessionConfig.mode === 'tutor'
                         ? 'bg-white dark:bg-teal-500 text-teal-700 dark:text-white shadow-sm'
                         : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -430,7 +529,7 @@ export default function DeckSelectionPage() {
                   <button
                     type="button"
                     onClick={() => setSessionConfig(prev => ({ ...prev, mode: 'exam' }))}
-                    className={`w-1/2 h-full flex items-center justify-center rounded-xl text-xs font-black transition-all ${
+                    className={`w-1/2 h-full flex items-center justify-center rounded-xl text-[15px] font-semibold transition-all ${
                       sessionConfig.mode === 'exam'
                         ? 'bg-white dark:bg-teal-500 text-teal-700 dark:text-white shadow-sm'
                         : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -444,18 +543,18 @@ export default function DeckSelectionPage() {
               {/* Công tắc 2: Đảo câu hỏi (Thứ tự gốc ⟷ Đảo câu hỏi) */}
               <div className="p-4 sm:p-5 rounded-2xl bg-slate-50/80 dark:bg-white/5 border border-slate-200/60 dark:border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                  <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">Thứ tự câu hỏi</h4>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  <h4 className="text-[15px] font-semibold text-slate-900 dark:text-white">Thứ tự câu hỏi</h4>
+                  <p className="text-[15px] leading-6 text-slate-600 dark:text-slate-300 mt-0.5">
                     {sessionConfig.shuffle ? 'Đang bật đảo ngẫu nhiên câu hỏi' : 'Giữ nguyên theo thứ tự ban đầu của đề'}
                   </p>
                 </div>
 
                 {/* Capsule Switch (Chuẩn kích thước w-60 h-11) */}
-                <div className="inline-flex p-1 w-60 h-11 rounded-2xl bg-slate-200/70 dark:bg-black/30 border border-slate-300/40 dark:border-white/10 shrink-0 self-start sm:self-auto items-center">
+                <div className="inline-flex p-1 w-full sm:w-60 h-11 rounded-2xl bg-slate-200/70 dark:bg-black/30 border border-slate-300/40 dark:border-white/10 shrink-0 self-start sm:self-auto items-center">
                   <button
                     type="button"
                     onClick={() => setSessionConfig(prev => ({ ...prev, shuffle: false }))}
-                    className={`w-1/2 h-full flex items-center justify-center rounded-xl text-xs font-black transition-all ${
+                    className={`w-1/2 h-full flex items-center justify-center rounded-xl text-[15px] font-semibold transition-all ${
                       !sessionConfig.shuffle
                         ? 'bg-white dark:bg-teal-500 text-teal-700 dark:text-white shadow-sm'
                         : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -466,7 +565,7 @@ export default function DeckSelectionPage() {
                   <button
                     type="button"
                     onClick={() => setSessionConfig(prev => ({ ...prev, shuffle: true }))}
-                    className={`w-1/2 h-full flex items-center justify-center rounded-xl text-xs font-black transition-all ${
+                    className={`w-1/2 h-full flex items-center justify-center rounded-xl text-[15px] font-semibold transition-all ${
                       sessionConfig.shuffle
                         ? 'bg-white dark:bg-teal-500 text-teal-700 dark:text-white shadow-sm'
                         : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -480,45 +579,46 @@ export default function DeckSelectionPage() {
               {/* Công tắc 3: Số lượng câu hỏi (30 câu ⟷ Toàn bộ) */}
               <div className="p-4 sm:p-5 rounded-2xl bg-slate-50/80 dark:bg-white/5 border border-slate-200/60 dark:border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                  <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">Số lượng câu</h4>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                    {sessionConfig.limit === '30' 
-                      ? 'Làm nhanh 30 câu hỏi ngẫu nhiên' 
-                      : `Toàn bộ ${selectedDeckForModal.questionCount || 0} câu trong đề`}
+                  <h4 className="text-[15px] font-semibold text-slate-900 dark:text-white">Số lượng câu</h4>
+                  <p className="text-[15px] leading-6 text-slate-600 dark:text-slate-300 mt-0.5">
+                    {selectedPaths.length > 1
+                      ? `Tối đa ${sessionConfig.limit === '30' ? 60 : 150} câu`
+                      : sessionConfig.limit === '30' ? 'Làm nhanh 30 câu hỏi ngẫu nhiên' : `Toàn bộ ${selectedDeckForModal.questionCount || 0} câu trong đề`}
                   </p>
                 </div>
 
                 {/* Capsule Switch (Chuẩn kích thước w-60 h-11) */}
-                <div className="inline-flex p-1 w-60 h-11 rounded-2xl bg-slate-200/70 dark:bg-black/30 border border-slate-300/40 dark:border-white/10 shrink-0 self-start sm:self-auto items-center">
+                <div className="inline-flex p-1 w-full sm:w-60 h-11 rounded-2xl bg-slate-200/70 dark:bg-black/30 border border-slate-300/40 dark:border-white/10 shrink-0 self-start sm:self-auto items-center">
                   <button
                     type="button"
                     onClick={() => setSessionConfig(prev => ({ ...prev, limit: '30' }))}
-                    className={`w-1/2 h-full flex items-center justify-center rounded-xl text-xs font-black transition-all ${
+                    className={`w-1/2 h-full flex items-center justify-center rounded-xl text-[15px] font-semibold transition-all ${
                       sessionConfig.limit === '30'
                         ? 'bg-white dark:bg-teal-500 text-teal-700 dark:text-white shadow-sm'
                         : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                     }`}
                   >
-                    30 câu
+                    {selectedPaths.length > 1 ? '60 câu' : '30 câu'}
                   </button>
                   <button
                     type="button"
                     onClick={() => setSessionConfig(prev => ({ ...prev, limit: 'full' }))}
-                    className={`w-1/2 h-full flex items-center justify-center rounded-xl text-xs font-black transition-all ${
+                    className={`w-1/2 h-full flex items-center justify-center rounded-xl text-[15px] font-semibold transition-all ${
                       sessionConfig.limit === 'full'
                         ? 'bg-white dark:bg-teal-500 text-teal-700 dark:text-white shadow-sm'
                         : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                     }`}
                   >
-                    Toàn bộ đề
+                    {selectedPaths.length > 1 ? 'Toàn bộ (≤150)' : 'Toàn bộ đề'}
                   </button>
                 </div>
               </div>
 
             </div>
 
+            </div>
             {/* Nút Bắt Đầu Làm Bài Lớn Nổi Bật */}
-            <div className="pt-2">
+            <div className="shrink-0 border-t border-slate-100 pt-3 dark:border-white/10">
               <button
                 type="button"
                 onClick={() => {
@@ -526,18 +626,22 @@ export default function DeckSelectionPage() {
                   const params = new URLSearchParams({
                     mode: sessionConfig.mode,
                     shuffle: sessionConfig.shuffle ? 'true' : 'false',
-                    limit: sessionConfig.limit
+                    limit: selectedPaths.length > 1 && sessionConfig.limit === '30' ? '60' : sessionConfig.limit
                   });
+                  if (selectedPaths.length > 1 && customWeights) params.set('weights', JSON.stringify(customWeights));
+                  selectedPaths.filter(path => path !== targetPath).sort().forEach(path => params.append('deck', path));
                   setSelectedDeckForModal(null);
                   navigate(`/quiz/${encodeURIComponent(targetPath)}?${params.toString()}`);
                 }}
-                className="w-full py-4 rounded-2xl bg-gradient-to-r from-teal-500 via-teal-600 to-cyan-600 hover:from-teal-600 hover:to-cyan-700 text-white font-black text-sm sm:text-base shadow-xl shadow-teal-500/25 hover:scale-[1.01] active:scale-95 transition-all text-center cursor-pointer"
+                className="w-full py-4 rounded-2xl bg-gradient-to-r from-teal-500 via-teal-600 to-cyan-600 hover:from-teal-600 hover:to-cyan-700 text-white font-semibold text-[15px] sm:text-base shadow-xl shadow-teal-500/25 hover:scale-[1.01] active:scale-95 transition-all text-center cursor-pointer"
               >
                 Bắt đầu làm bài
               </button>
             </div>
+            </>
+            )}
           </div>
-        </div>
+        </div>, document.body
       )}
 
       {/* ========================================================================= */}

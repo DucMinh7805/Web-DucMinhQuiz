@@ -205,7 +205,8 @@ export function AuthProvider({ children }) {
     total,
     wrongQuestions = [],
     timeSpentSeconds = 0,
-    answeredQuestionIds = []
+    answeredQuestionIds = [],
+    perDeckProgress = null
   ) => {
     if (!user) return;
     
@@ -222,6 +223,10 @@ export function AuthProvider({ children }) {
         }
       }
     };
+
+    if (perDeckProgress) {
+      updatedProgress[subjectId] = { ...(user.progress?.[subjectId] || {}), ...perDeckProgress };
+    }
 
     // Lưu vào Sổ tay câu sai (Mistakes Notebook)
     let updatedMistakes = [...(Array.isArray(user.mistakes) ? user.mistakes : [])];
@@ -243,7 +248,7 @@ export function AuthProvider({ children }) {
         if (existingIdx >= 0) {
           updatedMistakes[existingIdx] = { ...wq, id: qId, date: new Date().toISOString() };
         } else {
-          updatedMistakes.push({ ...wq, id: qId, subjectId, deckId, date: new Date().toISOString() });
+          updatedMistakes.push({ ...wq, id: qId, subjectId: wq.subjectId || subjectId, deckId: wq.deckId || deckId, date: new Date().toISOString() });
         }
       });
     }

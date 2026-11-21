@@ -1,5 +1,6 @@
 import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router-dom';
 import { Suspense, lazy } from 'react';
+import { getSessionDeckPaths, mergeSessionQuestions } from './utils/quizSession';
 const HomePage = lazy(() => import('./pages/HomePage'));
 const KnowledgeGraphPage = lazy(() => import('./pages/KnowledgeGraphPage'));
 const CategoryPage = lazy(() => import('./pages/CategoryPage'));
@@ -87,19 +88,32 @@ function QuizDataLoader({ _manifest }) {
   const location = useLocation();
   const rawPath = location.pathname.replace(/^\/quiz\/?/, '');
   const deckPath = safelyDecodeURIComponent(rawPath);
+  let deckPaths;
+  let sessionError;
+  try { deckPaths = getSessionDeckPaths(deckPath, location.search); }
+  catch (error) { deckPaths = []; sessionError = error; }
   const deckRevision = (_manifest?.subjects || [])
     .flatMap(subject => subject.decks || [])
     .find(deck => String(deck.path || '').toLowerCase() === deckPath.toLowerCase())
     ?.revision || _manifest?.revision || 0;
 
   const { data: questions, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ['deck', deckPath, deckRevision],
+    queryKey: ['deck', deckPath, deckRevision, deckPaths, _manifest?.revision],
     queryFn: async () => {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 15000); // Timeout 15 giây
+      const timeoutId = setTimeout(() => controller.abort(), 15000 * Math.max(1, Math.ceil(deckPaths.length / 4)));
 
       try {
-        const data = await fetchDeckQuestions(deckPath, controller.signal, deckRevision);
+        const groups = [];
+        for (let index = 0; index < deckPaths.length; index += 4) {
+          groups.push(...await Promise.all(deckPaths.slice(index, index + 4).map(path =>
+            fetchDeckQuestions(path, controller.signal, (_manifest?.subjects || [])
+              .flatMap(subject => subject.decks || []).find(deck => deck.path === path)?.revision || deckRevision).then(items =>
+              items.map(item => ({ ...item, deckPath: path }))
+            )
+          )));
+        }
+        const data = mergeSessionQuestions(groups);
         clearTimeout(timeoutId);
         return data;
       } catch (err) {
@@ -110,7 +124,7 @@ function QuizDataLoader({ _manifest }) {
         throw err;
       }
     },
-    enabled: !!deckPath,
+    enabled: !!deckPath && !sessionError,
     staleTime: 0,
     refetchOnMount: 'always',
   });
@@ -124,9 +138,9 @@ function QuizDataLoader({ _manifest }) {
     </div>
   );
 
-  if (isError) return (
+  if (isError || sessionError) return (
     <div className="flex flex-col justify-center items-center h-screen text-center p-6 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-200">
-      <div className="text-rose-500 mb-4 font-bold text-lg">{error?.message || "Không thể tải nội dung bộ đề. Lỗi mạng hoặc Google phản hồi chậm."}</div>
+      <div className="text-rose-500 mb-4 font-bold text-lg">{sessionError?.message || error?.message || "Không thể tải nội dung bộ đề. Lỗi mạng hoặc Google phản hồi chậm."}</div>
       <button 
         onClick={() => refetch()}
         className="px-6 py-3 bg-teal-500 hover:bg-teal-400 text-slate-950 font-bold rounded-xl shadow-md transition-colors"
@@ -147,7 +161,7 @@ function QuizDataLoader({ _manifest }) {
     </div>
   );
 
-  return <QuizPage getQuestionsByDeckPath={getQuestionsByDeckPath} manifest={_manifest} />;
+  return <QuizPage key={JSON.stringify([deckPaths, location.search])} getQuestionsByDeckPath={getQuestionsByDeckPath} manifest={_manifest} />;
 }
 
 export default function App() {

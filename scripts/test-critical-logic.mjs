@@ -375,7 +375,7 @@ assert.equal(manifestApi.includes('Promise.all(['), true, 'Independent manifest 
 assert.equal(manifestApi.includes("s-maxage=10"), true, 'Public manifest must expose synchronized deck revisions quickly');
 assert.equal(manifestApi.includes('revision: new Date(deck.updatedAt'), true, 'Every deck must expose a revision for cache busting');
 assert.equal(quizClient.includes("params.set('revision'"), true, 'Question requests must include the synchronized deck revision');
-assert.equal(appSource.includes("queryKey: ['deck', deckPath, deckRevision]"), true, 'React Query must separate old and newly synchronized deck versions');
+assert.equal(appSource.includes("queryKey: ['deck', deckPath, deckRevision, deckPaths, _manifest?.revision]"), true, 'React Query must separate old and newly synchronized deck versions');
 assert.equal(appSource.includes("refetchOnWindowFocus: true"), true, 'Returning from Sheets must refresh a stale manifest');
 assert.equal(quizClient.includes('_t=${Date.now()}'), false, 'Client must not defeat safe CDN caching with timestamp query strings');
 assert.equal(networkStatusBanner.includes("window.addEventListener('offline'"), true, 'The UI must notify users immediately when connectivity is lost');

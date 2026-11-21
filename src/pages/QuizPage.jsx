@@ -16,6 +16,15 @@ import SubmitConfirmModal from '../components/Quiz/SubmitConfirmModal';
 import ReviewPage from './ReviewPage';
 import usePageTitle from '../hooks/usePageTitle';
 import { safelyDecodeURIComponent } from '../../shared/routePath.js';
+import { getCatalogDeckName, getCatalogSubjectName } from '../utils/catalogLabels';
+import { getSessionDeckPaths, getSessionWeights, sampleMergedQuestions, questionResumeSignature } from '../utils/quizSession';
+import {
+  clearAttemptCache,
+  createAttemptId,
+  getAttemptCacheKey,
+  readAttemptCache,
+  writeAttemptCache
+} from '../utils/quizAttemptCache';
 
 /**
  * QuizPage: Phòng thi & luyện tập trắc nghiệm Y khoa
@@ -29,56 +38,31 @@ export default function QuizPage({ getQuestionsByDeckPath, manifest }) {
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { updateProgress } = useAuth();
+  const { user, updateProgress } = useAuth();
 
   const rawPath = location.pathname.replace(/^\/quiz\/?/, '');
   const actualPath = safelyDecodeURIComponent(rawPath || deckPath || '');
   const pathParts = actualPath.split('/').filter(Boolean);
   const subjectId = pathParts[0] || '';
   const deckId = pathParts.slice(1).join('/') || '';
+  const sessionDeckPaths = useMemo(() => getSessionDeckPaths(actualPath, location.search), [actualPath, location.search]);
 
   // Chế độ thi: Nhận từ query param ?mode=exam hoặc ?mode=tutor (mặc định 'tutor')
   const initialMode = searchParams.get('mode') === 'exam' ? 'exam' : 'tutor';
   const isShuffleEnabled = searchParams.get('shuffle') !== 'false';
   const questionLimit = searchParams.get('limit') || 'full';
+  const mergedSession = sessionDeckPaths.length > 1;
+  const sessionWeights = useMemo(() => getSessionWeights(sessionDeckPaths, location.search), [sessionDeckPaths, location.search]);
+  const samplingKey = mergedSession ? `sample-v2:${questionLimit === 'full' ? 150 : 60}:${JSON.stringify(sessionWeights)}` : questionLimit;
   const [mode, setMode] = useState(initialMode);
 
-  // Tìm Tên Môn Học & Tên Đề Thi bằng Tiếng Việt từ Manifest
+  // Luôn lấy tên có dấu từ danh mục; không để mã môn/mã đề kỹ thuật lộ ra giao diện.
   const { subjectName, deckName } = useMemo(() => {
-    if (!manifest?.subjects) {
-      return {
-        subjectName: subjectId.replace(/_/g, ' '),
-        deckName: deckId.replace(/_/g, ' ')
-      };
-    }
-
-    for (const sub of manifest.subjects) {
-      if (Array.isArray(sub.decks)) {
-        const foundDeck = sub.decks.find(d => 
-          d.path === actualPath || 
-          (d.path && d.path.replace('/', '-') === deckPath) ||
-          d.id === deckId
-        );
-        if (foundDeck) {
-          return {
-            subjectName: sub.name,
-            deckName: foundDeck.name
-          };
-        }
-      }
-      if (sub.id === subjectId) {
-        return {
-          subjectName: sub.name,
-          deckName: deckId.replace(/_/g, ' ')
-        };
-      }
-    }
-
     return {
-      subjectName: subjectId.replace(/_/g, ' '),
-      deckName: deckId.replace(/_/g, ' ')
+      subjectName: getCatalogSubjectName(manifest, subjectId),
+      deckName: sessionDeckPaths.length > 1 ? 'Test tổng hợp' : getCatalogDeckName(manifest, subjectId, deckId, actualPath)
     };
-  }, [manifest, actualPath, deckPath, subjectId, deckId]);
+  }, [manifest, actualPath, subjectId, deckId, sessionDeckPaths]);
 
   const rawQuestions = getQuestionsByDeckPath ? getQuestionsByDeckPath(actualPath) : null;
   const [activeQuestions, setActiveQuestions] = useState([]);
@@ -86,14 +70,19 @@ export default function QuizPage({ getQuestionsByDeckPath, manifest }) {
   // States
   const [currentIndex, setCurrentIndex] = useState(0);
   const [answers, setAnswers] = useState({});
+  const [draftAnswers, setDraftAnswers] = useState({});
   const [flagged, setFlagged] = useState({});
   const [eliminations, setEliminations] = useState({});
   const [shuffledOptionsList, setShuffledOptionsList] = useState([]);
+  const [attemptId, setAttemptId] = useState('');
   
   // Timer & Real time tracking
   const startTimeRef = useRef(Date.now());
+  const deadlineAtRef = useRef(0);
+  const initializedCacheKeyRef = useRef('');
   const submitQuizRef = useRef(null);
   const hasSubmittedRef = useRef(false);
+  const exitCacheRef = useRef(null);
   const [timeLeft, setTimeLeft] = useState(0);
 
   // Touch gesture refs for Mobile / Tablet
@@ -105,27 +94,122 @@ export default function QuizPage({ getQuestionsByDeckPath, manifest }) {
   const [quizFinished, setQuizFinished] = useState(false);
   const [score, setScore] = useState(0);
 
+  const attemptCacheKey = useMemo(() => getAttemptCacheKey({
+    userKey: user?.phone || user?.id || 'guest',
+    deckPath: sessionDeckPaths.length > 1 ? sessionDeckPaths.join('|') : actualPath,
+    mode,
+    shuffle: isShuffleEnabled,
+    limit: samplingKey
+  }), [user?.phone, user?.id, actualPath, sessionDeckPaths, mode, isShuffleEnabled, samplingKey]);
+
   // Initialize questions with Shuffle & Limit settings
   useEffect(() => {
-    if (rawQuestions && rawQuestions.length > 0) {
-      let pool = [...rawQuestions];
-      if (isShuffleEnabled) {
-        pool = shuffleArray(pool);
-      }
-      if (questionLimit === '30' && pool.length > 30) {
-        pool = pool.slice(0, 30);
-      }
+    if (!rawQuestions?.length || initializedCacheKeyRef.current === attemptCacheKey) return;
 
-      setActiveQuestions(pool);
-      const initialOptions = pool.map(q => 
-        q.parsedOptions ? shuffleArray([...q.parsedOptions]) : []
-      );
-      setShuffledOptionsList(initialOptions);
-      setTimeLeft(pool.length * 90); // 1.5 phút/câu
+    const cached = readAttemptCache(attemptCacheKey);
+    const questionMap = new Map(rawQuestions.map(question => [String(question.id), question]));
+    const restoredQuestions = cached?.questionIds?.map(id => questionMap.get(String(id))).filter(Boolean) || [];
+    const canRestore = restoredQuestions.length > 0 && restoredQuestions.length === cached?.questionIds?.length
+      && (!cached.questionSignatures || restoredQuestions.every((question, index) =>
+        questionResumeSignature(question) === cached.questionSignatures[index]));
+
+    let pool;
+    let options;
+    if (canRestore) {
+      pool = restoredQuestions;
+      options = Array.isArray(cached.shuffledOptionsList) ? cached.shuffledOptionsList : [];
+      setAnswers(cached.answers || {});
+      setDraftAnswers(cached.draftAnswers || {});
+      setFlagged(cached.flagged || {});
+      setEliminations(cached.eliminations || {});
+      setCurrentIndex(Math.min(Math.max(0, Number(cached.currentIndex) || 0), pool.length - 1));
+      setAttemptId(cached.attemptId || createAttemptId());
+      startTimeRef.current = Number(cached.startedAt) || Date.now();
+      deadlineAtRef.current = Number(cached.deadlineAt) || (Date.now() + pool.length * 90 * 1000);
+    } else {
+      if (mergedSession) {
+        pool = sampleMergedQuestions(rawQuestions, { paths: sessionDeckPaths, weights: sessionWeights, limit: questionLimit, shuffle: isShuffleEnabled });
+      } else {
+        pool = [...rawQuestions];
+        if (isShuffleEnabled) pool = shuffleArray(pool);
+        if (questionLimit === '30' && pool.length > 30) pool = pool.slice(0, 30);
+      }
+      options = pool.map(question => question.parsedOptions ? shuffleArray([...question.parsedOptions]) : []);
+      setAnswers({});
+      setDraftAnswers({});
+      setFlagged({});
+      setEliminations({});
+      setCurrentIndex(0);
+      setAttemptId(createAttemptId());
       startTimeRef.current = Date.now();
-      hasSubmittedRef.current = false;
+      deadlineAtRef.current = Date.now() + pool.length * 90 * 1000;
     }
-  }, [rawQuestions, isShuffleEnabled, questionLimit]);
+
+    setActiveQuestions(pool);
+    setShuffledOptionsList(options.length === pool.length
+      ? options
+      : pool.map(question => question.parsedOptions ? shuffleArray([...question.parsedOptions]) : []));
+    setTimeLeft(mode === 'exam'
+      ? Math.max(0, Math.ceil((deadlineAtRef.current - Date.now()) / 1000))
+      : pool.length * 90);
+    setQuizFinished(false);
+    hasSubmittedRef.current = false;
+    initializedCacheKeyRef.current = attemptCacheKey;
+  }, [rawQuestions, attemptCacheKey, isShuffleEnabled, questionLimit, mode, mergedSession, sessionDeckPaths, sessionWeights]);
+
+  useEffect(() => {
+    if (!attemptId || !activeQuestions.length || quizFinished || initializedCacheKeyRef.current !== attemptCacheKey) return;
+      writeAttemptCache(attemptCacheKey, {
+        attemptId,
+        questionIds: activeQuestions.map(question => String(question.id)),
+        questionSignatures: activeQuestions.map(questionResumeSignature),
+        shuffledOptionsList,
+        answers,
+        draftAnswers,
+        flagged,
+        eliminations,
+        currentIndex,
+        mode,
+        startedAt: startTimeRef.current,
+        deadlineAt: deadlineAtRef.current,
+      });
+  }, [attemptCacheKey, attemptId, activeQuestions, shuffledOptionsList, answers, draftAnswers, flagged, eliminations, currentIndex, mode, quizFinished]);
+
+  useEffect(() => {
+    if (!attemptId || !activeQuestions.length || quizFinished) {
+      exitCacheRef.current = null;
+      return;
+    }
+    exitCacheRef.current = {
+      attemptId,
+      questionIds: activeQuestions.map(question => String(question.id)),
+      questionSignatures: activeQuestions.map(questionResumeSignature),
+      shuffledOptionsList,
+      answers,
+      draftAnswers,
+      flagged,
+      eliminations,
+      currentIndex,
+      mode,
+      startedAt: startTimeRef.current,
+      deadlineAt: deadlineAtRef.current,
+    };
+  }, [attemptId, activeQuestions, shuffledOptionsList, answers, draftAnswers, flagged, eliminations, currentIndex, mode, quizFinished]);
+
+  useEffect(() => {
+    const discardQuizConversation = () => {
+      if (hasSubmittedRef.current || !exitCacheRef.current) return;
+      writeAttemptCache(attemptCacheKey, exitCacheRef.current);
+    };
+    window.addEventListener('pagehide', discardQuizConversation);
+    const saveWhenHidden = () => { if (document.visibilityState === 'hidden') discardQuizConversation(); };
+    document.addEventListener('visibilitychange', saveWhenHidden);
+    return () => {
+      window.removeEventListener('pagehide', discardQuizConversation);
+      document.removeEventListener('visibilitychange', saveWhenHidden);
+      discardQuizConversation();
+    };
+  }, [attemptCacheKey]);
 
   // Tải trước ảnh nhẹ của câu hiện tại và hai câu kế tiếp để chuyển câu tức thì.
   useEffect(() => {
@@ -141,7 +225,9 @@ export default function QuizPage({ getQuestionsByDeckPath, manifest }) {
   // Exam Countdown Timer
   useEffect(() => {
     if (mode !== 'exam' || quizFinished || timeLeft <= 0) return undefined;
-    const timer = setTimeout(() => setTimeLeft(previous => Math.max(0, previous - 1)), 1000);
+    const timer = setTimeout(() => {
+      setTimeLeft(Math.max(0, Math.ceil((deadlineAtRef.current - Date.now()) / 1000)));
+    }, 1000);
     return () => clearTimeout(timer);
   }, [mode, quizFinished, timeLeft]);
 
@@ -192,15 +278,18 @@ export default function QuizPage({ getQuestionsByDeckPath, manifest }) {
 
   const currentQuestion = activeQuestions[currentIndex];
   const currentOptions = shuffledOptionsList[currentIndex] || [];
-  const answeredCount = Object.keys(answers).length;
+  const answeredCount = Object.values(answers).filter(value => Array.isArray(value)
+    ? value.length > 0
+    : value !== undefined && value !== null && String(value).trim() !== '').length;
   const flaggedCount = Object.keys(flagged).filter(k => flagged[k]).length;
 
   // Actions
   const handleSelectOption = (option) => {
-    if (mode === 'tutor' && answers[currentIndex] !== undefined) return;
+    const isEssay = currentQuestion?.type === 'essay';
+    if (mode === 'tutor' && !isEssay && answers[currentIndex] !== undefined) return;
     setAnswers(prev => {
       const isShortAnswer = currentQuestion?.type === 'short_answer' || currentQuestion?.type === 'fill_in_blank';
-      if (mode === 'exam' && isShortAnswer && option === '') {
+      if ((isEssay || (mode === 'exam' && isShortAnswer)) && option === '') {
         const next = { ...prev };
         delete next[currentIndex];
         return next;
@@ -262,70 +351,69 @@ export default function QuizPage({ getQuestionsByDeckPath, manifest }) {
     if (hasSubmittedRef.current) return;
     hasSubmittedRef.current = true;
     setIsSubmitModalOpen(false);
-
     const timeSpentSeconds = Math.max(1, Math.round((Date.now() - startTimeRef.current) / 1000));
     let correctCount = 0;
     let gradedCount = 0;
     const mistakesToSave = [];
     const answeredQuestionIds = [];
-
-    activeQuestions.forEach((q, idx) => {
-      const userAns = answers[idx];
-      const questionId = getStableQuestionId(q, subjectId, deckId);
-      const evaluation = evaluateQuestionAnswer(q, userAns);
-
+    const perDeckProgress = {};
+    activeQuestions.forEach((question, index) => {
+      const questionDeckId = (question.deckPath || actualPath).split('/').slice(1).join('/');
+      const stableId = getStableQuestionId(question, subjectId, questionDeckId);
+      const evaluation = evaluateQuestionAnswer(question, answers[index]);
+      const deckProgress = perDeckProgress[questionDeckId] ||= { score: 0, total: 0, timeSpentSeconds, date: new Date().toISOString(), completedAt: new Date().toISOString() };
       if (evaluation === QUESTION_EVALUATION.CORRECT) {
-        answeredQuestionIds.push(questionId);
-        gradedCount += 1;
-        correctCount += 1;
+        correctCount++;
+        gradedCount++;
+        deckProgress.score++;
+        deckProgress.total++;
+        answeredQuestionIds.push(stableId);
       } else if (evaluation === QUESTION_EVALUATION.INCORRECT) {
-        answeredQuestionIds.push(questionId);
-        gradedCount += 1;
+        gradedCount++;
+        deckProgress.total++;
+        answeredQuestionIds.push(stableId);
         mistakesToSave.push({
-          id: questionId,
-          questionId,
-          subjectId,
-          deckId,
-          question: q.question,
-          publicId: q.publicId || '',
-          options: q.parsedOptions || (q.options ? (Array.isArray(q.options) ? q.options : String(q.options).split('|')) : []),
-          userAnswer: userAns,
-          answer: q.answer,
-          correctAnswer: q.answer,
-          explanation: q.explanation || '',
-          clinicalPearl: q.clinicalPearl || '',
-          referenceBook: q.referenceBook || '',
-          image: q.image || null,
-          imageUrl: q.imageUrl || '',
-          timestamp: new Date().toISOString()
+          id: stableId, questionId: stableId, subjectId, deckId: questionDeckId,
+          question: question.question, publicId: question.publicId || '',
+          options: question.parsedOptions || (question.options ? (Array.isArray(question.options) ? question.options : String(question.options).split('|')) : []),
+          userAnswer: answers[index], answer: question.answer, correctAnswer: question.answer,
+          explanation: question.explanation || '', clinicalPearl: question.clinicalPearl || '',
+          referenceBook: question.referenceBook || '', image: question.image || null,
+          imageUrl: question.imageUrl || '', timestamp: new Date().toISOString()
         });
       }
     });
-
     setScore(correctCount);
+    clearAttemptCache(attemptCacheKey);
     setQuizFinished(true);
-
-    updateProgress(
-      subjectId,
-      deckId,
-      correctCount,
-      gradedCount,
-      mistakesToSave,
-      timeSpentSeconds,
-      answeredQuestionIds
-    );
+    updateProgress(subjectId, deckId, correctCount, gradedCount, mistakesToSave,
+      timeSpentSeconds, answeredQuestionIds, mergedSession ? perDeckProgress : null);
   };
   submitQuizRef.current = handleSubmitQuiz;
 
-  const handleRetakeAll = () => {
+  const handleExitQuiz = () => {
+    if (!hasSubmittedRef.current && exitCacheRef.current) {
+      writeAttemptCache(attemptCacheKey, exitCacheRef.current);
+    }
+    navigate(-1);
+  };
+
+  const resetAttempt = (questions) => {
     setAnswers({});
+    setDraftAnswers({});
     setFlagged({});
     setEliminations({});
     setCurrentIndex(0);
+    setAttemptId(createAttemptId());
     setQuizFinished(false);
     hasSubmittedRef.current = false;
-    setTimeLeft(activeQuestions.length * 90);
+    setTimeLeft(questions.length * 90);
     startTimeRef.current = Date.now();
+    deadlineAtRef.current = Date.now() + questions.length * 90 * 1000;
+  };
+
+  const handleRetakeAll = () => {
+    resetAttempt(activeQuestions);
   };
 
   const handleRetakeMistakes = () => {
@@ -341,14 +429,7 @@ export default function QuizPage({ getQuestionsByDeckPath, manifest }) {
       q.parsedOptions ? shuffleArray([...q.parsedOptions]) : []
     );
     setShuffledOptionsList(newOptions);
-    setAnswers({});
-    setFlagged({});
-    setEliminations({});
-    setCurrentIndex(0);
-    setQuizFinished(false);
-    hasSubmittedRef.current = false;
-    setTimeLeft(wrongList.length * 90);
-    startTimeRef.current = Date.now();
+    resetAttempt(wrongList);
   };
 
   if (quizFinished) {
@@ -385,12 +466,7 @@ export default function QuizPage({ getQuestionsByDeckPath, manifest }) {
         <div className="flex items-center space-x-2 sm:space-x-3 min-w-0 flex-1 mr-2">
           <button
             type="button"
-            onClick={() => {
-              if (answeredCount > 0 && !window.confirm('Bạn có chắc muốn thoát phòng thi? Tiến độ làm bài hiện tại sẽ không được lưu.')) {
-                return;
-              }
-              navigate(-1);
-            }}
+            onClick={handleExitQuiz}
             className="p-2 sm:p-2.5 rounded-xl bg-slate-100/90 dark:bg-white/5 hover:bg-slate-200/80 dark:hover:bg-white/10 text-slate-600 dark:text-slate-300 transition-colors shrink-0 border border-slate-200/60 dark:border-white/5"
             title="Thoát phòng thi"
           >
@@ -431,6 +507,8 @@ export default function QuizPage({ getQuestionsByDeckPath, manifest }) {
           question={currentQuestion}
           options={currentOptions}
           selectedAnswer={answers[currentIndex]}
+          draftAnswer={draftAnswers[currentIndex]}
+          onDraftAnswer={value => setDraftAnswers(previous => ({ ...previous, [currentIndex]: value }))}
           mode={mode}
           eliminatedOptions={eliminations[currentIndex] || {}}
           onSelectOption={handleSelectOption}
@@ -455,12 +533,7 @@ export default function QuizPage({ getQuestionsByDeckPath, manifest }) {
         onToggleFlag={() => toggleFlag(currentIndex)}
         onToggleMode={(newMode) => setMode(newMode)}
         onSubmitQuiz={() => setIsSubmitModalOpen(true)}
-        onExitQuiz={() => {
-          if (answeredCount > 0 && !window.confirm('Bạn có chắc muốn thoát phòng thi? Tiến độ làm bài hiện tại sẽ không được lưu.')) {
-            return;
-          }
-          navigate(-1);
-        }}
+        onExitQuiz={handleExitQuiz}
       />
 
       {/* 4. Submit Confirmation Modal */}
