@@ -9,7 +9,7 @@ import {
   QUESTION_EVALUATION
 } from '../utils/answerUtils';
 
-import { ArrowLeft, Clock, BookOpen } from 'lucide-react';
+import { ArrowLeft, Clock, Info, X } from 'lucide-react';
 import QuizBottomBar from '../components/Quiz/QuizBottomBar';
 import QuestionCard from '../components/Quiz/QuestionCard';
 import SubmitConfirmModal from '../components/Quiz/SubmitConfirmModal';
@@ -83,6 +83,7 @@ export default function QuizPage({ getQuestionsByDeckPath, manifest }) {
   const submitQuizRef = useRef(null);
   const hasSubmittedRef = useRef(false);
   const exitCacheRef = useRef(null);
+  const leaveApprovedRef = useRef(false);
   const [timeLeft, setTimeLeft] = useState(0);
 
   // Touch gesture refs for Mobile / Tablet
@@ -91,6 +92,9 @@ export default function QuizPage({ getQuestionsByDeckPath, manifest }) {
 
   // Modals & Final state
   const [isSubmitModalOpen, setIsSubmitModalOpen] = useState(false);
+  const [isExitModalOpen, setIsExitModalOpen] = useState(false);
+  const [exitSaveError, setExitSaveError] = useState('');
+  const [isInfoOpen, setIsInfoOpen] = useState(false);
   const [quizFinished, setQuizFinished] = useState(false);
   const [score, setScore] = useState(0);
 
@@ -210,6 +214,35 @@ export default function QuizPage({ getQuestionsByDeckPath, manifest }) {
       discardQuizConversation();
     };
   }, [attemptCacheKey]);
+
+  // A same-page history entry lets Android/browser Back ask before leaving the quiz.
+  useEffect(() => {
+    if (!activeQuestions.length || quizFinished) return undefined;
+    const marker = `quiz-exit:${attemptCacheKey}`;
+    if (window.history.state?.quizExitGuard !== marker) {
+      window.history.pushState({ ...window.history.state, quizExitGuard: marker }, '', window.location.href);
+    }
+    const onPopState = () => {
+      if (leaveApprovedRef.current) return;
+      window.history.pushState({ ...window.history.state, quizExitGuard: marker }, '', window.location.href);
+      setExitSaveError('');
+      setIsExitModalOpen(true);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [activeQuestions.length, attemptCacheKey, quizFinished]);
+
+  useEffect(() => {
+    if (!activeQuestions.length || quizFinished) return undefined;
+    const onBeforeUnload = event => {
+      if (leaveApprovedRef.current) return;
+      if (exitCacheRef.current) writeAttemptCache(attemptCacheKey, exitCacheRef.current);
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [activeQuestions.length, attemptCacheKey, quizFinished]);
 
   // Tải trước ảnh nhẹ của câu hiện tại và hai câu kế tiếp để chuyển câu tức thì.
   useEffect(() => {
@@ -392,10 +425,19 @@ export default function QuizPage({ getQuestionsByDeckPath, manifest }) {
   submitQuizRef.current = handleSubmitQuiz;
 
   const handleExitQuiz = () => {
-    if (!hasSubmittedRef.current && exitCacheRef.current) {
-      writeAttemptCache(attemptCacheKey, exitCacheRef.current);
+    setExitSaveError('');
+    setIsExitModalOpen(true);
+  };
+
+  const confirmExitQuiz = () => {
+    if (!exitCacheRef.current || !writeAttemptCache(attemptCacheKey, exitCacheRef.current)) {
+      setExitSaveError('Chưa lưu được bài làm trên thiết bị này. Hãy kiểm tra dung lượng hoặc quyền lưu trữ rồi thử lại.');
+      return;
     }
-    navigate(-1);
+    leaveApprovedRef.current = true;
+    setIsExitModalOpen(false);
+    if (window.history.length > 2) window.history.go(-2);
+    else navigate(subjectId ? `/subject/${subjectId}` : '/', { replace: true });
   };
 
   const resetAttempt = (questions) => {
@@ -461,39 +503,25 @@ export default function QuizPage({ getQuestionsByDeckPath, manifest }) {
       onTouchEnd={handleTouchEnd}
     >
       
-      {/* 1. Sleek Top Header Bar (Tên Môn Học & Tên Đề Thi Tiếng Việt Rõ Ràng) */}
-      <div className="quiz-safe-header bg-white/85 dark:bg-[#0b1120]/85 backdrop-blur-xl border-b border-slate-200/60 dark:border-white/10 py-2.5 px-3 sm:px-8 flex items-center justify-between shrink-0 z-20 shadow-2xs">
-        <div className="flex items-center space-x-2 sm:space-x-3 min-w-0 flex-1 mr-2">
+      {/* The workspace header keeps navigation and the exam clock within easy reach. */}
+      <div className="quiz-safe-header bg-white/85 dark:bg-[#0b1120]/85 backdrop-blur-xl border-b border-slate-200/60 dark:border-white/10 py-2 px-3 sm:px-8 flex items-center justify-between shrink-0 z-20 shadow-2xs">
+        <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={handleExitQuiz}
-            className="p-2 sm:p-2.5 rounded-xl bg-slate-100/90 dark:bg-white/5 hover:bg-slate-200/80 dark:hover:bg-white/10 text-slate-600 dark:text-slate-300 transition-colors shrink-0 border border-slate-200/60 dark:border-white/5"
-            title="Thoát phòng thi"
+            className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200/60 bg-slate-100/90 text-slate-600 transition-colors hover:bg-slate-200/80 dark:border-white/5 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10"
+            aria-label="Lưu bài và thoát"
           >
-            <ArrowLeft className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
+            <ArrowLeft className="h-5 w-5" />
           </button>
-          
-          <div className="min-w-0 flex flex-col sm:flex-row sm:items-center sm:space-x-2">
-            <span className="text-[10px] sm:text-xs font-black uppercase tracking-wider text-teal-700 dark:text-teal-300 bg-teal-500/10 dark:bg-teal-500/20 px-2 py-0.5 rounded-md border border-teal-500/20 w-fit truncate shrink-0 mb-0.5 sm:mb-0">
-              {subjectName}
-            </span>
-            <span className="font-black text-xs sm:text-base text-slate-900 dark:text-white truncate" title={deckName}>
-              {deckName}
-            </span>
-          </div>
+          <button type="button" onClick={() => setIsInfoOpen(true)} aria-label="Xem thông tin đề" className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/10"><Info className="h-5 w-5" /></button>
         </div>
 
-        {/* Khung Trạng Thái Chế Độ (Đã cố định từ lúc chọn đề) */}
         <div className="shrink-0">
-          {mode === 'exam' ? (
+          {mode === 'exam' && (
             <div className="flex items-center space-x-1.5 bg-indigo-500/10 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 px-2.5 sm:px-3.5 py-1.5 rounded-xl text-xs font-black shadow-xs">
               <Clock className="w-3.5 h-3.5 text-indigo-500 animate-pulse" />
               <span>{formatTimer(timeLeft)}</span>
-            </div>
-          ) : (
-            <div className="flex items-center space-x-1.5 bg-teal-500/10 dark:bg-teal-500/20 text-teal-700 dark:text-teal-300 border border-teal-500/30 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-black">
-              <BookOpen className="w-3.5 h-3.5 text-teal-500" />
-              <span className="hidden sm:inline">Luyện tập</span>
             </div>
           )}
         </div>
@@ -545,6 +573,31 @@ export default function QuizPage({ getQuestionsByDeckPath, manifest }) {
         answeredCount={answeredCount}
         flaggedCount={flaggedCount}
       />
+
+      {isInfoOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4" onClick={() => setIsInfoOpen(false)}>
+          <div role="dialog" aria-modal="true" aria-label="Thông tin đề" className="w-full max-w-sm rounded-2xl bg-white p-5 text-slate-900 shadow-2xl dark:bg-slate-900 dark:text-white" onClick={event => event.stopPropagation()}>
+            <div className="flex items-start justify-between gap-3"><h2 className="text-lg font-semibold">Thông tin đề</h2><button type="button" onClick={() => setIsInfoOpen(false)} aria-label="Đóng" className="rounded-lg p-1 text-slate-500"><X className="h-5 w-5" /></button></div>
+            <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">Môn học</p><p className="font-medium">{subjectName}</p>
+            <p className="mt-3 text-sm text-slate-500 dark:text-slate-400">Đề</p><p className="font-medium">{deckName}</p>
+            <p className="mt-3 text-sm text-slate-500 dark:text-slate-400">Chế độ</p><p className="font-medium">{mode === 'exam' ? 'Thi thử' : 'Luyện tập'}</p>
+          </div>
+        </div>
+      )}
+
+      {isExitModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4">
+          <div role="dialog" aria-modal="true" aria-labelledby="quiz-exit-title" className="w-full max-w-sm rounded-2xl bg-white p-5 text-slate-900 shadow-2xl dark:bg-slate-900 dark:text-white">
+            <h2 id="quiz-exit-title" className="text-lg font-semibold">Lưu bài và thoát?</h2>
+            <p className="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-300">Đáp án và vị trí hiện tại sẽ được lưu trên thiết bị này. Mở lại đề với cùng thiết lập để tiếp tục làm bài.</p>
+            {exitSaveError && <p role="alert" className="mt-3 text-sm font-medium text-rose-600 dark:text-rose-400">{exitSaveError}</p>}
+            <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row">
+              <button type="button" autoFocus onClick={() => setIsExitModalOpen(false)} className="min-h-11 flex-1 rounded-xl bg-slate-100 px-4 font-semibold text-slate-700 dark:bg-white/10 dark:text-slate-200">Tiếp tục làm</button>
+              <button type="button" onClick={confirmExitQuiz} className="min-h-11 flex-1 rounded-xl bg-teal-600 px-4 font-semibold text-white hover:bg-teal-700">Lưu và thoát</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

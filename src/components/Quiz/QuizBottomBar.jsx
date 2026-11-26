@@ -84,22 +84,20 @@ export default function QuizBottomBar({
               type="button"
               onClick={onPrev}
               disabled={currentIndex === 0}
-              className="py-2.5 px-3 sm:px-4.5 rounded-xl border border-slate-200/70 dark:border-white/10 bg-white/80 dark:bg-white/5 hover:bg-slate-100 dark:hover:bg-white/10 disabled:opacity-30 disabled:cursor-not-allowed flex items-center transition-all text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-200 shadow-2xs"
-              title="Câu trước (←)"
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200/70 bg-white/80 text-slate-700 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-30 dark:border-white/10 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10"
+              aria-label="Câu trước"
             >
-              <ChevronLeft className="w-4 h-4 sm:w-5 sm:h-5 sm:mr-1" />
-              <span className="hidden xs:inline">Trước</span>
+              <ChevronLeft className="h-5 w-5" />
             </button>
 
             <button
               type="button"
               onClick={onNext}
               disabled={currentIndex === totalQuestions - 1}
-              className="py-2.5 px-3 sm:px-4.5 rounded-xl bg-gradient-to-r from-teal-500 to-cyan-500 hover:from-teal-600 hover:to-cyan-600 text-white text-xs sm:text-sm font-bold disabled:opacity-30 disabled:cursor-not-allowed flex items-center transition-all shadow-xs"
-              title="Câu tiếp (→)"
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200/70 bg-white/80 text-slate-700 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-30 dark:border-white/10 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10"
+              aria-label="Câu tiếp"
             >
-              <span className="hidden xs:inline">Tiếp</span>
-              <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5 sm:ml-1" />
+              <ChevronRight className="h-5 w-5" />
             </button>
           </div>
 

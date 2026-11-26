@@ -28,6 +28,9 @@ const draft = {
   shuffledOptionsList: [['A', 'B'], ['B', 'A']], deadlineAt: Date.now() + 60000
 };
 writeAttemptCache(key, draft);
+const olderLocal = JSON.parse(window.localStorage.getItem(key));
+window.sessionStorage.setItem(key, JSON.stringify({ ...olderLocal, currentIndex: 0, savedAt: olderLocal.savedAt + 1 }));
+assert.equal(readAttemptCache(key).currentIndex, 0, 'Restore the newest saved position across both stores');
 window.sessionStorage = memoryStore(); // New tab / browser session.
 const restored = readAttemptCache(key);
 for (const field of Object.keys(draft)) assert.deepEqual(restored[field], draft[field]);
@@ -43,4 +46,6 @@ writeAttemptCache(key, draft);
 assert.equal(readAttemptCache(key).attemptId, draft.attemptId);
 clearAttemptCache(key);
 assert.equal(readAttemptCache(key), null);
+Object.defineProperty(window, 'sessionStorage', { get() { throw new Error('Blocked'); } });
+assert.equal(writeAttemptCache(key, draft), false, 'Exit must not claim to save when browser storage is unavailable');
 console.log('Quiz session selection, isolation, restoration, drafts, timer and blocked storage passed.');

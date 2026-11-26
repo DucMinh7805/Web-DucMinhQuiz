@@ -24,7 +24,6 @@ import {
  */
 export default function QuestionCard({
   questionIndex,
-  totalQuestions,
   question,
   options,
   selectedAnswer,
@@ -190,9 +189,6 @@ export default function QuestionCard({
               {/* Top Badge Row */}
               <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200/60 dark:border-white/10">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="bg-gradient-to-r from-teal-500 to-cyan-500 text-white font-black text-xs px-3.5 py-1.5 rounded-xl shadow-sm">
-                    Câu {questionIndex + 1} / {totalQuestions}
-                  </span>
                   {question?.publicId && (
                     <span className="text-[10px] font-mono font-semibold tracking-wide text-slate-400 dark:text-slate-500" title="Mã câu hỏi để báo lỗi">
                       ID {question.publicId}
@@ -211,9 +207,6 @@ export default function QuestionCard({
                   {user?.role === 'admin' && <button type="button" onClick={() => navigate(`/admin/content?q=${question.publicId || question.id}`)} className="text-xs font-bold text-teal-700 flex items-center gap-1"><Pencil className="w-3.5"/>Sửa câu</button>}
                 </div>
 
-                <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold">
-                  {mode === 'tutor' ? 'Chế độ Luyện tập' : 'Chế độ Thi thử'}
-                </span>
               </div>
 
               {/* Dữ kiện câu hỏi & Hình ảnh (Nếu có) */}

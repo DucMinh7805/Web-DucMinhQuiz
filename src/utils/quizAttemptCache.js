@@ -23,21 +23,28 @@ export function getAttemptCacheKey({ userKey, deckPath, mode, shuffle, limit }) 
 }
 
 export function readAttemptCache(key) {
+  let latest = null;
   for (const store of availableStores()) {
     try {
       const value = JSON.parse(store.getItem(key) || 'null');
-      if (value?.version === 1) return value;
+      if (value?.version === 1 && (!latest || (Number(value.savedAt) || 0) > (Number(latest.savedAt) || 0))) {
+        latest = value;
+      }
     } catch { /* Try the next store. */ }
   }
-  return null;
+  return latest;
 }
 
 export function writeAttemptCache(key, value) {
+  let saved = false;
+  const payload = JSON.stringify({ ...value, version: 1, savedAt: Date.now() });
   for (const store of availableStores()) {
     try {
-      store.setItem(key, JSON.stringify({ ...value, version: 1, savedAt: Date.now() }));
+      store.setItem(key, payload);
+      saved = true;
     } catch { /* Keep the quiz usable when storage is full. */ }
   }
+  return saved;
 }
 
 export function clearAttemptCache(key) {
