@@ -13,6 +13,8 @@ import usePageTitle from '../hooks/usePageTitle';
 import Breadcrumb from '../components/Common/Breadcrumb';
 import UnlockSubjectModal from '../components/Modals/UnlockSubjectModal';
 import ReportIssueModal from '../components/Quiz/ReportIssueModal';
+import { equalPercentages, rebalancePercentages } from '../utils/quizWeights';
+import { listSavedAttempts } from '../utils/quizAttemptCache';
 
 export default function DeckSelectionPage() {
   usePageTitle('Chọn bộ đề');
@@ -47,10 +49,16 @@ export default function DeckSelectionPage() {
   const [customWeights, setCustomWeights] = useState(null);
   const [draftCustomRatio, setDraftCustomRatio] = useState(false);
   const [draftWeights, setDraftWeights] = useState({});
-  const equalPercentages = paths => Object.fromEntries(paths.map((path, index) => [path, (Math.floor(10000 / paths.length) + (index < 10000 % paths.length ? 1 : 0)) / 100]));
+  const [editedWeightPaths, setEditedWeightPaths] = useState([]);
   const setDraftSelection = paths => {
     setDraftPaths(paths);
     setDraftWeights(equalPercentages(paths));
+    setEditedWeightPaths([]);
+  };
+  const updateDraftWeight = (path, value) => {
+    const balanced = rebalancePercentages(draftPaths, draftWeights, editedWeightPaths, path, value);
+    setDraftWeights(balanced.weights);
+    setEditedWeightPaths(balanced.editedPaths);
   };
   const draftRatioTotal = draftPaths.reduce((sum, path) => sum + (Number(draftWeights[path]) || 0), 0);
   const validDraftRatio = !draftCustomRatio || (Math.abs(draftRatioTotal - 100) < 0.000001 && draftPaths.every(path => Number.isFinite(Number(draftWeights[path])) && Number(draftWeights[path]) >= 0 && Number(draftWeights[path]) <= 100));
@@ -74,6 +82,9 @@ export default function DeckSelectionPage() {
     () => (Array.isArray(subject?.decks) ? subject.decks : []),
     [subject]
   );
+  const savedAttempts = useMemo(() => listSavedAttempts({
+    userKey: user?.phone || user?.id || 'guest', subjectId: subject?.id
+  }), [user?.phone, user?.id, subject?.id]);
   const pickerDecks = selectedDeckForModal
     ? [selectedDeckForModal, ...decks.filter(deck => deck.path && deck.path !== selectedDeckForModal.path)]
       .filter(deck => normalizeKey(deck.title || deck.name || '').includes(normalizeKey(deckSearch)))
@@ -307,6 +318,7 @@ export default function DeckSelectionPage() {
 
             // Hiển thị nguyên bản 100% Tên Đề từ Cột B tab UpDe
             const deckTitle = deck.title || deck.name || `Đề ${index + 1}`;
+            const savedAttempt = savedAttempts.find(attempt => attempt.paths[0] === deck.path);
 
             return (
               <motion.div
@@ -316,8 +328,9 @@ export default function DeckSelectionPage() {
                 exit={{ opacity: 0, scale: 0.95 }}
                 transition={{ duration: 0.3, delay: 0.04 * index }}
                 key={deck.id || index}
-                className="group bg-white/80 dark:bg-[#0c1222]/90 backdrop-blur-xl rounded-3xl p-5 sm:p-6 shadow-sm border border-slate-200/80 dark:border-white/10 hover:border-teal-500/50 dark:hover:border-teal-400/50 hover:shadow-lg transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                className="group relative flex flex-col justify-between gap-4 rounded-2xl border border-slate-200/80 bg-white/90 p-4 shadow-sm transition-colors hover:border-teal-500/40 dark:border-white/10 dark:bg-[#0c1222]/90 sm:flex-row sm:items-center sm:p-5"
               >
+                <button type="button" onClick={() => setReportDeck(deck)} className="absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-full text-amber-700 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-white/10" title="Báo lỗi bộ đề" aria-label={`Báo lỗi bộ đề ${deckTitle}`}><Flag className="h-4 w-4" /></button>
                 <div className="flex items-start sm:items-center space-x-3.5 flex-1 min-w-0">
                   {/* Khung Số Thứ Tự (STT) */}
                   <div className="w-10 h-10 rounded-2xl bg-teal-500/10 dark:bg-teal-500/20 text-teal-700 dark:text-teal-300 font-black text-xs sm:text-sm flex items-center justify-center shrink-0 border border-teal-500/20 shadow-xs mt-0.5 sm:mt-0">
@@ -326,7 +339,7 @@ export default function DeckSelectionPage() {
 
                   <div className="flex-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2 mb-1">
-                      <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-white group-hover:text-teal-600 dark:group-hover:text-teal-400 transition-colors leading-snug break-words">
+                      <h3 className="pr-8 text-base font-semibold leading-snug text-slate-900 transition-colors group-hover:text-teal-600 dark:text-white dark:group-hover:text-teal-400 sm:text-lg">
                         {deckTitle}
                       </h3>
 
@@ -367,8 +380,12 @@ export default function DeckSelectionPage() {
                 </div>
                 
                 {/* Nút Vào Làm Bài: Tinh gọn, basic */}
-                <div className="shrink-0 flex items-center gap-2">
-                  <button type="button" onClick={() => setReportDeck(deck)} className="p-2.5 rounded-xl bg-amber-50 text-amber-700" title="Báo lỗi bộ đề"><Flag className="w-4 h-4" /></button>
+                <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto sm:pr-10">
+                  {savedAttempt && isUnlocked && (
+                    <button type="button" onClick={() => navigate(savedAttempt.url)} className="min-h-11 min-w-0 flex-1 whitespace-nowrap rounded-xl bg-teal-600 px-3 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-teal-700 sm:flex-none">
+                      Tiếp tục · Câu {Math.min(savedAttempt.currentIndex + 1, savedAttempt.totalQuestions)}
+                    </button>
+                  )}
                   {deck.path ? (
                     <button 
                       type="button"
@@ -387,14 +404,14 @@ export default function DeckSelectionPage() {
                           limit: 'full'
                         });
                       }}
-                      className={`w-full sm:w-auto px-6 py-2.5 sm:px-7 sm:py-3 rounded-2xl text-white font-black text-xs sm:text-sm shadow-md hover:scale-[1.02] active:scale-95 transition-all cursor-pointer text-center flex items-center justify-center space-x-1.5 ${
+                      className={`min-h-11 min-w-0 flex-1 whitespace-nowrap px-3 py-2.5 sm:flex-none sm:px-6 rounded-xl text-white font-semibold text-sm shadow-sm transition-colors cursor-pointer text-center flex items-center justify-center ${
                         !isUnlocked
                           ? 'bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 shadow-amber-500/20'
                           : 'bg-gradient-to-r from-teal-500 to-cyan-500 hover:from-teal-600 hover:to-cyan-600 shadow-teal-500/20'
                       }`}
                     >
                       {!isUnlocked && <Lock className="w-3.5 h-3.5 mr-1" />}
-                      <span>{!isUnlocked ? 'Mở khóa PRO' : 'Làm bài'}</span>
+                      <span>{!isUnlocked ? 'Mở khóa PRO' : savedAttempt ? 'Làm bài mới' : 'Làm bài'}</span>
                     </button>
                   ) : (
                     <button disabled className="w-full sm:w-auto px-6 py-2.5 bg-slate-100 dark:bg-slate-800 text-slate-400 rounded-2xl font-bold text-xs cursor-not-allowed">
@@ -423,7 +440,7 @@ export default function DeckSelectionPage() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="quiz-session-title"
-            className={`flex w-full max-w-3xl max-h-[calc(100dvh-1rem)] flex-col gap-4 overflow-hidden rounded-2xl border border-slate-200/80 bg-white/95 p-4 shadow-2xl backdrop-blur-2xl dark:border-white/10 dark:bg-[#0c1222]/95 sm:max-h-[calc(100dvh-2rem)] sm:rounded-3xl sm:p-6 ${modalTab === 'decks' ? 'h-[min(52rem,calc(100dvh-1rem))] sm:h-[min(52rem,calc(100dvh-2rem))]' : ''}`}
+            className={`flex w-full max-w-3xl max-h-[calc(100dvh-1rem)] flex-col gap-4 overflow-hidden rounded-2xl border border-slate-200/80 bg-white/95 p-4 shadow-2xl backdrop-blur-2xl dark:border-white/10 dark:bg-[#0c1222]/95 sm:max-h-[calc(100dvh-2rem)] sm:rounded-3xl sm:p-6 ${modalTab === 'decks' && pickerDecks.length > 6 ? 'h-[min(52rem,calc(100dvh-1rem))] sm:h-[min(52rem,calc(100dvh-2rem))]' : ''}`}
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal Header */}
@@ -458,8 +475,8 @@ export default function DeckSelectionPage() {
                     <span>Đã chọn {draftPaths.length} đề</span>
                 </div>
                   <div className="space-y-2 text-[15px] leading-6 text-slate-600 dark:text-slate-300">
-                    <label className="flex min-h-11 cursor-pointer items-center gap-3 font-semibold"><input type="checkbox" checked={draftCustomRatio} onChange={event => setDraftCustomRatio(event.target.checked)} className="quiz-round-checkbox shrink-0" />Tùy chỉnh tỉ lệ % theo đề</label>
-                    {draftCustomRatio && <p className={validDraftRatio ? '' : 'font-semibold text-rose-600 dark:text-rose-400'} aria-live="polite">Tổng tỉ lệ: {Number(draftRatioTotal.toFixed(2))}% · Cần đủ 100%.</p>}
+                    <label className="flex min-h-11 cursor-pointer items-center gap-3 font-semibold"><input type="checkbox" checked={draftCustomRatio} onChange={event => { setDraftCustomRatio(event.target.checked); setEditedWeightPaths([]); }} className="quiz-round-checkbox shrink-0" />Tùy chỉnh tỉ lệ % theo đề</label>
+                    {draftCustomRatio && <p className="text-[13px] text-teal-700 dark:text-teal-300" aria-live="polite">Đổi một tỉ lệ, các đề còn lại tự bù đủ 100%.</p>}
                   </div>
                 <div className="space-y-2">
                   {pickerDecks.map(deck => {
@@ -477,7 +494,7 @@ export default function DeckSelectionPage() {
                           {isPrimary && <span className="mt-1 block text-[13px] text-slate-500 dark:text-slate-400">Đề đang mở</span>}
                         </span>
                         </label>
-                        {checked && draftCustomRatio && <span className="flex shrink-0 items-center gap-2 self-end text-[15px] text-slate-600 dark:text-slate-300 sm:self-auto"><span className="sm:hidden">Tỉ lệ</span><input type="number" inputMode="decimal" min="0" max="100" step="0.01" aria-label={`Tỉ lệ ${deck.title || deck.name}`} value={draftWeights[deck.path] ?? 0} onChange={event => setDraftWeights(previous => ({ ...previous, [deck.path]: event.target.value === '' ? '' : Number(event.target.value) }))} className="min-h-11 w-20 rounded-lg border border-slate-200 bg-white p-2 text-right text-base text-slate-900 outline-none focus:border-teal-500 dark:border-white/10 dark:bg-slate-900 dark:text-white" />%</span>}
+                        {checked && draftCustomRatio && <span className="flex shrink-0 items-center gap-2 self-end text-[15px] text-slate-600 dark:text-slate-300 sm:self-auto"><span className="sm:hidden">Tỉ lệ</span><input type="number" inputMode="decimal" min="0" max="100" step="0.01" aria-label={`Tỉ lệ ${deck.title || deck.name}`} value={draftWeights[deck.path] ?? 0} onChange={event => updateDraftWeight(deck.path, event.target.value)} className="min-h-11 w-20 rounded-lg border border-slate-200 bg-white p-2 text-right text-base text-slate-900 outline-none focus:border-teal-500 dark:border-white/10 dark:bg-slate-900 dark:text-white" />%</span>}
                       </div>
                     );
                   })}
@@ -500,10 +517,10 @@ export default function DeckSelectionPage() {
               </button>
             )}
             {/* 3 Công Tắc Chuyển Đổi (Toggle Switch Layout - Kích Thước Bằng Nhau Tuyệt Đối) */}
-            <div className="space-y-4">
+            <div className="space-y-1">
               
               {/* Công tắc 1: Chế độ làm bài (Luyện tập ⟷ Thi thử) */}
-              <div className="p-4 sm:p-5 rounded-2xl bg-slate-50/80 dark:bg-white/5 border border-slate-200/60 dark:border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex flex-col gap-3 border-b border-slate-200/70 py-4 dark:border-white/10 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <h4 className="text-[15px] font-semibold text-slate-900 dark:text-white">Chế độ</h4>
                   <p className="text-[15px] leading-6 text-slate-600 dark:text-slate-300 mt-0.5">
@@ -541,7 +558,7 @@ export default function DeckSelectionPage() {
               </div>
 
               {/* Công tắc 2: Đảo câu hỏi (Thứ tự gốc ⟷ Đảo câu hỏi) */}
-              <div className="p-4 sm:p-5 rounded-2xl bg-slate-50/80 dark:bg-white/5 border border-slate-200/60 dark:border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex flex-col gap-3 border-b border-slate-200/70 py-4 dark:border-white/10 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <h4 className="text-[15px] font-semibold text-slate-900 dark:text-white">Thứ tự câu hỏi</h4>
                   <p className="text-[15px] leading-6 text-slate-600 dark:text-slate-300 mt-0.5">
@@ -577,7 +594,7 @@ export default function DeckSelectionPage() {
               </div>
 
               {/* Công tắc 3: Số lượng câu hỏi (30 câu ⟷ Toàn bộ) */}
-              <div className="p-4 sm:p-5 rounded-2xl bg-slate-50/80 dark:bg-white/5 border border-slate-200/60 dark:border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <h4 className="text-[15px] font-semibold text-slate-900 dark:text-white">Số lượng câu</h4>
                   <p className="text-[15px] leading-6 text-slate-600 dark:text-slate-300 mt-0.5">
@@ -626,7 +643,8 @@ export default function DeckSelectionPage() {
                   const params = new URLSearchParams({
                     mode: sessionConfig.mode,
                     shuffle: sessionConfig.shuffle ? 'true' : 'false',
-                    limit: selectedPaths.length > 1 && sessionConfig.limit === '30' ? '60' : sessionConfig.limit
+                    limit: selectedPaths.length > 1 && sessionConfig.limit === '30' ? '60' : sessionConfig.limit,
+                    fresh: '1'
                   });
                   if (selectedPaths.length > 1 && customWeights) params.set('weights', JSON.stringify(customWeights));
                   selectedPaths.filter(path => path !== targetPath).sort().forEach(path => params.append('deck', path));

@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
 import {
-  Sparkles, CheckSquare, ArrowRight, BookOpen, Flag, Pencil
+  ArrowRight, BookOpen, Flag, Pencil, Ellipsis
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
@@ -166,7 +166,7 @@ export default function QuestionCard({
   return (
     <div 
       ref={cardTopRef} 
-      className="w-full py-1 lg:flex"
+      className="w-full max-w-6xl lg:flex"
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >
@@ -177,36 +177,32 @@ export default function QuestionCard({
           animate={{ opacity: 1, x: 0 }}
           exit={{ opacity: 0, x: -20 }}
           transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-          className="w-full lg:flex-1 bg-white/90 dark:bg-[#0c1222]/90 backdrop-blur-xl rounded-3xl p-4 sm:p-7 lg:p-8 border border-slate-200/50 dark:border-white/10 shadow-sm relative"
+          className="mx-auto w-full max-w-3xl lg:flex-1 bg-white dark:bg-[#0c1222] px-4 pb-8 pt-0 sm:rounded-3xl sm:border sm:border-slate-200/50 sm:p-7 lg:p-8 dark:sm:border-white/10 relative"
         >
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8 items-start">
+          <div className="grid grid-cols-1 gap-5 items-start">
             
             {/* ================================================================= */}
             {/* CỘT TRÁI (LG: 7 COLUMNS): DỮ KIỆN + CÂU HỎI + CÁC LỰA CHỌN A,B,C,D */}
             {/* ================================================================= */}
-            <div className="lg:col-span-7 space-y-4">
+            <div className="space-y-4">
               
               {/* Top Badge Row */}
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200/60 dark:border-white/10">
+              <div className="flex items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
-                  {question?.publicId && (
-                    <span className="text-[10px] font-mono font-semibold tracking-wide text-slate-400 dark:text-slate-500" title="Mã câu hỏi để báo lỗi">
-                      ID {question.publicId}
-                    </span>
-                  )}
-                  
-                  {isMultiple && (
-                    <span className="text-xs font-black text-amber-700 dark:text-amber-300 bg-amber-500/15 border border-amber-500/30 px-2.5 py-1 rounded-lg flex items-center shadow-xs">
-                      <CheckSquare className="w-3.5 h-3.5 mr-1 text-amber-500" />
-                      Nhiều Đáp Án Đúng
+                  {isMultiple && !/^chọn\s+nhiều\s+đáp\s+án/i.test(leadIn) && (
+                    <span className="rounded-full bg-teal-50 px-3 py-1 text-xs font-semibold text-teal-800 dark:bg-teal-500/10 dark:text-teal-200">
+                      Chọn nhiều đáp án
                     </span>
                   )}
                 </div>
-                <div className="flex gap-2">
-                  <button type="button" onClick={() => setReportOpen(true)} className="text-xs font-bold text-amber-700 flex items-center gap-1"><Flag className="w-3.5"/>Báo lỗi</button>
-                  {user?.role === 'admin' && <button type="button" onClick={() => navigate(`/admin/content?q=${question.publicId || question.id}`)} className="text-xs font-bold text-teal-700 flex items-center gap-1"><Pencil className="w-3.5"/>Sửa câu</button>}
-                </div>
-
+                <details className="relative ml-auto shrink-0 text-sm">
+                  <summary className="flex h-9 w-9 cursor-pointer list-none items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10" aria-label="Thao tác với câu hỏi"><Ellipsis className="h-5 w-5" /></summary>
+                  <div className="absolute right-0 top-10 z-10 w-44 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-white/10 dark:bg-slate-900">
+                    {question?.publicId && <span className="block px-2 py-1 text-xs text-slate-500">ID {question.publicId}</span>}
+                    <button type="button" onClick={() => setReportOpen(true)} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-amber-700 hover:bg-amber-50"><Flag className="h-4 w-4" />Báo lỗi</button>
+                    {user?.role === 'admin' && <button type="button" onClick={() => navigate(`/admin/content?q=${question.publicId || question.id}`)} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-teal-700 hover:bg-teal-50"><Pencil className="h-4 w-4" />Sửa câu</button>}
+                  </div>
+                </details>
               </div>
 
               {/* Dữ kiện câu hỏi & Hình ảnh (Nếu có) */}
@@ -218,12 +214,12 @@ export default function QuestionCard({
               )}
 
               {/* Nội dung câu hỏi đầy đủ (giữ nguyên không bị cắt dòng) */}
-              <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white leading-relaxed pt-1 whitespace-pre-line">
+              <h3 className="text-[17px] sm:text-lg font-semibold text-slate-900 dark:text-white leading-[1.55] pt-1 whitespace-pre-line">
                 {leadIn}
               </h3>
 
               {/* Danh sách lựa chọn A, B, C, D HOẶC Ô điền từ (Short Answer) */}
-              <div className="space-y-2.5 pt-1">
+              <div className="border-t border-slate-200/70 pt-1 dark:border-white/10">
                 {question.type === 'short_answer' || question.type === 'fill_in_blank' ? (
                   <form 
                     onSubmit={(e) => {
@@ -301,7 +297,7 @@ export default function QuestionCard({
                     type="button"
                     onClick={handleConfirmMultiChoice}
                     disabled={multiSelected.length === 0}
-                    className="w-full py-3 px-5 rounded-2xl bg-gradient-to-r from-teal-500 to-cyan-500 hover:from-teal-400 hover:to-cyan-400 disabled:opacity-50 text-white font-extrabold text-xs sm:text-sm flex items-center justify-center shadow-md shadow-teal-500/20 transition-all group"
+                    className="flex min-h-12 w-full items-center justify-center rounded-xl bg-teal-700 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-teal-800 disabled:opacity-50 group"
                   >
                     <span>Xác nhận chọn {multiSelected.length} đáp án</span>
                     <ArrowRight className="w-4 h-4 ml-1.5 group-hover:translate-x-0.5 transition-transform" />
@@ -313,7 +309,7 @@ export default function QuestionCard({
             {/* ================================================================= */}
             {/* CỘT PHẢI (LG: 5 COLUMNS): LỜI GIẢI THÍCH, CƠ CHẾ & TRÍCH DẪN SÂU */}
             {/* ================================================================= */}
-            <div className="lg:col-span-5 space-y-4 lg:sticky lg:top-20">
+            <div className={`${mode === 'tutor' && isAnswered ? '' : 'hidden'} space-y-4`}>
               
               {/* Khi ĐÃ TRẢ LỜI ở Tutor Mode: Hiển thị kết quả + Deep Citation */}
               {mode === 'tutor' && isAnswered ? (
@@ -347,23 +343,7 @@ export default function QuestionCard({
                     />
                   )}
                 </motion.div>
-              ) : (
-                /* Khi CHƯA TRẢ LỜI: Không gian trống sạch sẽ */
-                <div className="hidden lg:flex flex-col items-center justify-center p-8 rounded-3xl border border-dashed border-slate-200/80 dark:border-white/10 text-center min-h-[220px]">
-                  <div className="w-10 h-10 rounded-2xl bg-teal-500/10 dark:bg-teal-500/20 text-teal-600 dark:text-teal-400 flex items-center justify-center mb-3">
-                    <Sparkles className="w-5 h-5" />
-                  </div>
-                  <p className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                    Khu vực Giải thích & Cơ chế Lâm Sàng
-                  </p>
-                  <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1 max-w-xs">
-                    {isMultiple 
-                      ? 'Tick chọn các đáp án đúng ở cột bên trái và bấm Xác nhận để xem cơ chế bệnh sinh chi tiết.'
-                      : 'Chọn một phương án ở cột bên trái. Phần giải thích và nguồn sẽ chỉ mở khi bạn yêu cầu.'
-                    }
-                  </p>
-                </div>
-              )}
+              ) : null}
 
             </div>
 

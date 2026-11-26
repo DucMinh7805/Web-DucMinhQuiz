@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import { getSessionDeckPaths, mergeSessionQuestions, questionResumeSignature } from '../src/utils/quizSession.js';
-import { getAttemptCacheKey, readAttemptCache, writeAttemptCache, clearAttemptCache } from '../src/utils/quizAttemptCache.js';
+import { getAttemptCacheKey, readAttemptCache, writeAttemptCache, clearAttemptCache, listSavedAttempts } from '../src/utils/quizAttemptCache.js';
+import { equalPercentages, rebalancePercentages } from '../src/utils/quizWeights.js';
 
 const memoryStore = () => {
   const values = new Map();
   return {
+    get length() { return values.size; },
+    key: index => [...values.keys()][index] ?? null,
     getItem: key => values.get(key) ?? null,
     setItem: (key, value) => values.set(key, value),
     removeItem: key => values.delete(key)
@@ -28,6 +31,8 @@ const draft = {
   shuffledOptionsList: [['A', 'B'], ['B', 'A']], deadlineAt: Date.now() + 60000
 };
 writeAttemptCache(key, draft);
+assert.equal(listSavedAttempts({ userKey: 'user', subjectId: 'english' })[0].currentIndex, 1);
+assert.equal(listSavedAttempts({ userKey: 'another', subjectId: 'english' }).length, 0);
 const olderLocal = JSON.parse(window.localStorage.getItem(key));
 window.sessionStorage.setItem(key, JSON.stringify({ ...olderLocal, currentIndex: 0, savedAt: olderLocal.savedAt + 1 }));
 assert.equal(readAttemptCache(key).currentIndex, 0, 'Restore the newest saved position across both stores');
@@ -48,4 +53,14 @@ clearAttemptCache(key);
 assert.equal(readAttemptCache(key), null);
 Object.defineProperty(window, 'sessionStorage', { get() { throw new Error('Blocked'); } });
 assert.equal(writeAttemptCache(key, draft), false, 'Exit must not claim to save when browser storage is unavailable');
+const ratioPaths = ['a', 'b', 'c'];
+let ratio = { weights: equalPercentages(ratioPaths), editedPaths: [] };
+ratio = rebalancePercentages(ratioPaths, ratio.weights, ratio.editedPaths, 'a', 60);
+assert.deepEqual(ratio.weights, { a: 60, b: 20, c: 20 });
+ratio = rebalancePercentages(ratioPaths, ratio.weights, ratio.editedPaths, 'b', 30);
+assert.deepEqual(ratio.weights, { a: 60, b: 30, c: 10 });
+ratio = rebalancePercentages(ratioPaths, ratio.weights, ratio.editedPaths, 'a', 90);
+assert.deepEqual(ratio.weights, { a: 70, b: 30, c: 0 }, 'An edited ratio cannot exceed the unassigned balance');
+ratio = rebalancePercentages(ratioPaths, ratio.weights, ratio.editedPaths, 'c', 25);
+assert.deepEqual(ratio.weights, { a: 70, b: 5, c: 25 }, 'The oldest edit becomes automatic when every deck is edited');
 console.log('Quiz session selection, isolation, restoration, drafts, timer and blocked storage passed.');

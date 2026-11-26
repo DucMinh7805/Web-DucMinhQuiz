@@ -75,7 +75,7 @@ export default function QuizBottomBar({
       {/* ========================================================================= */}
       {/* THANH ĐIỀU KHIỂN NGANG DƯỚI ĐÁY (CHỐNG TRÀN NÚT TRÊN MOBILE)              */}
       {/* ========================================================================= */}
-      <div className="quiz-safe-bottom fixed bottom-0 inset-x-0 z-30 bg-white/60 dark:bg-[#0b1120]/60 backdrop-blur-xl border-t border-slate-200/40 dark:border-white/10 py-2.5 px-3 sm:px-6 shadow-[0_-4px_20px_rgba(0,0,0,0.04)] select-none">
+      <div className="quiz-safe-bottom fixed bottom-0 inset-x-0 z-30 bg-white dark:bg-[#0c1222] border-t border-slate-200/70 dark:border-white/10 py-2.5 px-3 sm:px-6 select-none">
         <div className="max-w-5xl mx-auto flex items-center justify-between gap-2 sm:gap-4">
           
           {/* Cụm Trái: Trước / Tiếp */}
@@ -117,7 +117,7 @@ export default function QuizBottomBar({
                 let pillClass = 'bg-slate-100/90 dark:bg-white/5 text-slate-600 dark:text-slate-400 border-slate-200/60 dark:border-white/5 hover:border-teal-400';
 
                 if (isCurrent) {
-                  pillClass = 'bg-gradient-to-r from-teal-500 to-cyan-500 text-white font-black border-transparent shadow-sm ring-2 ring-teal-400/40 scale-105';
+                  pillClass = 'bg-teal-700 text-white font-semibold border-teal-700';
                 } else if (isAnswered) {
                   if (mode === 'tutor') {
                     const isCorrect = checkIsCorrect(userAnswers[idx], questions[idx]);
@@ -178,7 +178,7 @@ export default function QuizBottomBar({
             <button
               type="button"
               onClick={onSubmitQuiz}
-              className="py-2 px-3 sm:px-4 rounded-xl bg-gradient-to-r from-teal-500 to-cyan-500 hover:from-teal-600 hover:to-cyan-600 text-white font-black text-xs sm:text-sm flex items-center shadow-md shadow-teal-500/20 transition-transform active:scale-95 shrink-0"
+              className="py-2 px-3 sm:px-4 rounded-xl border border-teal-600 bg-white text-teal-800 hover:bg-teal-50 dark:bg-transparent dark:text-teal-300 text-xs sm:text-sm font-semibold flex items-center transition-colors shrink-0"
             >
               <Send className="w-3.5 h-3.5 sm:mr-1.5" />
               <span>Nộp bài</span>
@@ -193,11 +193,11 @@ export default function QuizBottomBar({
       {/* ========================================================================= */}
       {isGridModalOpen && (
         <div 
-          className="safe-modal fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/55 sm:items-center sm:p-4"
           onClick={() => setIsGridModalOpen(false)}
         >
           <div 
-            className="bg-white/95 dark:bg-[#0b1120]/95 backdrop-blur-2xl rounded-3xl p-5 sm:p-7 max-w-lg w-full border border-slate-200 dark:border-white/10 shadow-2xl space-y-4"
+            className="quiz-safe-bottom max-h-[85dvh] w-full max-w-lg space-y-4 rounded-t-[28px] bg-white px-5 pb-5 pt-5 shadow-2xl dark:bg-[#0b1120] sm:rounded-3xl sm:border sm:border-slate-200 sm:p-7 dark:sm:border-white/10"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-white/10">
@@ -217,7 +217,7 @@ export default function QuizBottomBar({
               </button>
             </div>
 
-            <div className="grid grid-cols-5 sm:grid-cols-6 gap-2 max-h-72 overflow-y-auto p-1 custom-scrollbar">
+            <div className="grid max-h-[55dvh] grid-cols-5 gap-2 overflow-y-auto p-1 custom-scrollbar sm:grid-cols-6">
               {Array.from({ length: totalQuestions }).map((_, idx) => {
                 const isCurrent = idx === currentIndex;
                 const isAnswered = userAnswers[idx] !== undefined && userAnswers[idx] !== null;
@@ -226,7 +226,7 @@ export default function QuizBottomBar({
                 let btnStyle = 'bg-slate-100 dark:bg-white/5 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-white/5';
 
                 if (isCurrent) {
-                  btnStyle = 'bg-gradient-to-r from-teal-500 to-cyan-500 text-white font-black border-transparent shadow-sm ring-2 ring-teal-400/40';
+                  btnStyle = 'bg-teal-700 text-white font-semibold border-teal-700';
                 } else if (isAnswered) {
                   if (mode === 'tutor') {
                     const isCorrect = checkIsCorrect(userAnswers[idx], questions[idx]);
@@ -259,8 +259,14 @@ export default function QuizBottomBar({
 
             <div className="pt-2 border-t border-slate-100 dark:border-white/10 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
               <div className="flex items-center space-x-3">
-                <span className="flex items-center"><span className="w-2.5 h-2.5 rounded-full bg-emerald-500 mr-1" /> Đúng</span>
-                <span className="flex items-center"><span className="w-2.5 h-2.5 rounded-full bg-rose-500 mr-1" /> Sai</span>
+                {mode === 'tutor' ? (
+                  <>
+                    <span className="flex items-center"><span className="w-2.5 h-2.5 rounded-full bg-emerald-500 mr-1" /> Đúng</span>
+                    <span className="flex items-center"><span className="w-2.5 h-2.5 rounded-full bg-rose-500 mr-1" /> Sai</span>
+                  </>
+                ) : (
+                  <span className="flex items-center"><span className="w-2.5 h-2.5 rounded-full bg-teal-500 mr-1" /> Đã làm</span>
+                )}
                 <span className="flex items-center"><span className="w-2.5 h-2.5 rounded-full bg-amber-500 mr-1" /> Cờ</span>
               </div>
               <button

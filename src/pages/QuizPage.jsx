@@ -13,6 +13,7 @@ import { ArrowLeft, Clock, Info, X } from 'lucide-react';
 import QuizBottomBar from '../components/Quiz/QuizBottomBar';
 import QuestionCard from '../components/Quiz/QuestionCard';
 import SubmitConfirmModal from '../components/Quiz/SubmitConfirmModal';
+import QuizMascot from '../components/Quiz/QuizMascot';
 import ReviewPage from './ReviewPage';
 import usePageTitle from '../hooks/usePageTitle';
 import { safelyDecodeURIComponent } from '../../shared/routePath.js';
@@ -51,6 +52,7 @@ export default function QuizPage({ getQuestionsByDeckPath, manifest }) {
   const initialMode = searchParams.get('mode') === 'exam' ? 'exam' : 'tutor';
   const isShuffleEnabled = searchParams.get('shuffle') !== 'false';
   const questionLimit = searchParams.get('limit') || 'full';
+  const startFresh = searchParams.get('fresh') === '1';
   const mergedSession = sessionDeckPaths.length > 1;
   const sessionWeights = useMemo(() => getSessionWeights(sessionDeckPaths, location.search), [sessionDeckPaths, location.search]);
   const samplingKey = mergedSession ? `sample-v2:${questionLimit === 'full' ? 150 : 60}:${JSON.stringify(sessionWeights)}` : questionLimit;
@@ -110,7 +112,13 @@ export default function QuizPage({ getQuestionsByDeckPath, manifest }) {
   useEffect(() => {
     if (!rawQuestions?.length || initializedCacheKeyRef.current === attemptCacheKey) return;
 
-    const cached = readAttemptCache(attemptCacheKey);
+    if (startFresh) {
+      clearAttemptCache(attemptCacheKey);
+      const cleanUrl = new URL(window.location.href);
+      cleanUrl.searchParams.delete('fresh');
+      window.history.replaceState(window.history.state, '', `${cleanUrl.pathname}${cleanUrl.search}${cleanUrl.hash}`);
+    }
+    const cached = startFresh ? null : readAttemptCache(attemptCacheKey);
     const questionMap = new Map(rawQuestions.map(question => [String(question.id), question]));
     const restoredQuestions = cached?.questionIds?.map(id => questionMap.get(String(id))).filter(Boolean) || [];
     const canRestore = restoredQuestions.length > 0 && restoredQuestions.length === cached?.questionIds?.length
@@ -159,7 +167,7 @@ export default function QuizPage({ getQuestionsByDeckPath, manifest }) {
     setQuizFinished(false);
     hasSubmittedRef.current = false;
     initializedCacheKeyRef.current = attemptCacheKey;
-  }, [rawQuestions, attemptCacheKey, isShuffleEnabled, questionLimit, mode, mergedSession, sessionDeckPaths, sessionWeights]);
+  }, [rawQuestions, attemptCacheKey, isShuffleEnabled, questionLimit, mode, mergedSession, sessionDeckPaths, sessionWeights, startFresh]);
 
   useEffect(() => {
     if (!attemptId || !activeQuestions.length || quizFinished || initializedCacheKeyRef.current !== attemptCacheKey) return;
@@ -225,12 +233,15 @@ export default function QuizPage({ getQuestionsByDeckPath, manifest }) {
     const onPopState = () => {
       if (leaveApprovedRef.current) return;
       window.history.pushState({ ...window.history.state, quizExitGuard: marker }, '', window.location.href);
+      if (isSubmitModalOpen) { setIsSubmitModalOpen(false); return; }
+      if (isInfoOpen) { setIsInfoOpen(false); return; }
+      if (isExitModalOpen) { setIsExitModalOpen(false); return; }
       setExitSaveError('');
       setIsExitModalOpen(true);
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, [activeQuestions.length, attemptCacheKey, quizFinished]);
+  }, [activeQuestions.length, attemptCacheKey, quizFinished, isSubmitModalOpen, isInfoOpen, isExitModalOpen]);
 
   useEffect(() => {
     if (!activeQuestions.length || quizFinished) return undefined;
@@ -314,6 +325,10 @@ export default function QuizPage({ getQuestionsByDeckPath, manifest }) {
   const answeredCount = Object.values(answers).filter(value => Array.isArray(value)
     ? value.length > 0
     : value !== undefined && value !== null && String(value).trim() !== '').length;
+  const firstUnansweredIndex = activeQuestions.findIndex((_, index) => {
+    const value = answers[index];
+    return Array.isArray(value) ? value.length === 0 : value === undefined || value === null || String(value).trim() === '';
+  });
   const flaggedCount = Object.keys(flagged).filter(k => flagged[k]).length;
 
   // Actions
@@ -436,8 +451,7 @@ export default function QuizPage({ getQuestionsByDeckPath, manifest }) {
     }
     leaveApprovedRef.current = true;
     setIsExitModalOpen(false);
-    if (window.history.length > 2) window.history.go(-2);
-    else navigate(subjectId ? `/subject/${subjectId}` : '/', { replace: true });
+    navigate(subjectId ? `/subject/${subjectId}` : '/', { replace: true });
   };
 
   const resetAttempt = (questions) => {
@@ -498,18 +512,19 @@ export default function QuizPage({ getQuestionsByDeckPath, manifest }) {
 
   return (
     <div 
-      className="h-[100dvh] max-h-[100dvh] overflow-hidden bg-slate-50/80 dark:bg-[#060a14] text-slate-800 dark:text-slate-200 flex flex-col antialiased"
+      className="h-[100dvh] max-h-[100dvh] overflow-hidden bg-[#dcefeb] text-slate-800 dark:bg-[#0b252b] dark:text-slate-200 sm:bg-[#e7f1ef] sm:dark:bg-[#091b22] flex flex-col antialiased"
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >
       
       {/* The workspace header keeps navigation and the exam clock within easy reach. */}
-      <div className="quiz-safe-header bg-white/85 dark:bg-[#0b1120]/85 backdrop-blur-xl border-b border-slate-200/60 dark:border-white/10 py-2 px-3 sm:px-8 flex items-center justify-between shrink-0 z-20 shadow-2xs">
+      <div className="quiz-safe-header bg-transparent px-4 py-2 sm:px-8 shrink-0 z-20">
+        <div className="mx-auto flex w-full max-w-3xl items-center justify-between">
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={handleExitQuiz}
-            className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200/60 bg-slate-100/90 text-slate-600 transition-colors hover:bg-slate-200/80 dark:border-white/5 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10"
+            className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-600 transition-colors hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/10"
             aria-label="Lưu bài và thoát"
           >
             <ArrowLeft className="h-5 w-5" />
@@ -525,10 +540,11 @@ export default function QuizPage({ getQuestionsByDeckPath, manifest }) {
             </div>
           )}
         </div>
+        </div>
       </div>
 
       {/* 2. Main Question Workstation (Hỗ trợ vuốt chạm trái phải) */}
-      <main className="flex-1 min-h-0 w-full py-2 px-2 sm:px-6 lg:px-8 flex items-start lg:items-stretch justify-center overflow-y-auto custom-scrollbar pb-[calc(6rem+env(safe-area-inset-bottom))] sm:pb-20">
+      <main className="flex-1 min-h-0 w-full rounded-t-[28px] bg-white px-0 pt-0 dark:bg-[#0c1222] sm:rounded-none sm:bg-transparent sm:px-6 sm:pt-3 sm:dark:bg-transparent lg:px-8 flex items-start justify-center overflow-y-auto custom-scrollbar pb-[calc(6rem+env(safe-area-inset-bottom))] sm:pb-20">
         <QuestionCard
           questionIndex={currentIndex}
           totalQuestions={activeQuestions.length}
@@ -568,6 +584,7 @@ export default function QuizPage({ getQuestionsByDeckPath, manifest }) {
       <SubmitConfirmModal
         isOpen={isSubmitModalOpen}
         onClose={() => setIsSubmitModalOpen(false)}
+        onReviewUnanswered={() => { if (firstUnansweredIndex >= 0) setCurrentIndex(firstUnansweredIndex); setIsSubmitModalOpen(false); }}
         onConfirm={handleSubmitQuiz}
         totalQuestions={activeQuestions.length}
         answeredCount={answeredCount}
@@ -586,14 +603,18 @@ export default function QuizPage({ getQuestionsByDeckPath, manifest }) {
       )}
 
       {isExitModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4">
-          <div role="dialog" aria-modal="true" aria-labelledby="quiz-exit-title" className="w-full max-w-sm rounded-2xl bg-white p-5 text-slate-900 shadow-2xl dark:bg-slate-900 dark:text-white">
-            <h2 id="quiz-exit-title" className="text-lg font-semibold">Lưu bài và thoát?</h2>
-            <p className="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-300">Đáp án và vị trí hiện tại sẽ được lưu trên thiết bị này. Mở lại đề với cùng thiết lập để tiếp tục làm bài.</p>
-            {exitSaveError && <p role="alert" className="mt-3 text-sm font-medium text-rose-600 dark:text-rose-400">{exitSaveError}</p>}
-            <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row">
-              <button type="button" autoFocus onClick={() => setIsExitModalOpen(false)} className="min-h-11 flex-1 rounded-xl bg-slate-100 px-4 font-semibold text-slate-700 dark:bg-white/10 dark:text-slate-200">Tiếp tục làm</button>
-              <button type="button" onClick={confirmExitQuiz} className="min-h-11 flex-1 rounded-xl bg-teal-600 px-4 font-semibold text-white hover:bg-teal-700">Lưu và thoát</button>
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/55 sm:items-center sm:p-4">
+          <div role="dialog" aria-modal="true" aria-labelledby="quiz-exit-title" className="quiz-safe-bottom w-full max-w-md rounded-t-[28px] bg-white px-5 pb-6 pt-5 text-slate-900 shadow-2xl dark:bg-[#0b1120] dark:text-white sm:rounded-3xl sm:p-7">
+            <div className="mx-auto mb-5 h-1 w-10 rounded-full bg-slate-200 dark:bg-white/20 sm:hidden" />
+            <div className="flex items-center justify-between gap-3">
+              <h2 id="quiz-exit-title" className="text-2xl font-semibold tracking-tight">Tạm nghỉ chút?</h2>
+              <QuizMascot expression="rest" />
+            </div>
+            <p className="mt-2 text-[15px] leading-6 text-slate-600 dark:text-slate-300">Chọn lưu để giữ đáp án và vị trí ở câu {currentIndex + 1}. Bro có thể mở lại bài trên thiết bị này để làm tiếp.</p>
+            {exitSaveError && <p role="alert" className="mt-4 rounded-xl bg-rose-50 p-3 text-sm font-medium text-rose-700 dark:bg-rose-950/30 dark:text-rose-300">{exitSaveError}</p>}
+            <div className="mt-6 grid grid-cols-2 gap-2.5">
+              <button type="button" autoFocus onClick={() => setIsExitModalOpen(false)} className="min-h-12 rounded-xl border border-slate-200 px-3 text-sm font-semibold text-slate-700 dark:border-white/15 dark:text-slate-200">Ở lại</button>
+              <button type="button" onClick={confirmExitQuiz} className="min-h-12 rounded-xl bg-sky-700 px-3 text-sm font-semibold text-white hover:bg-sky-800">Lưu và thoát</button>
             </div>
           </div>
         </div>
