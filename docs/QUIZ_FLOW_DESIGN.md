@@ -55,5 +55,5 @@ flowchart LR
 
 ## Quyết định còn để bàn
 
-- Nhân vật: cú học y đã được chọn; dấu hiệu DiamondQuiz nằm trên bìa sách dưới dạng kim cương có dấu chọn. Bốn biểu cảm dùng trong các màn làm bài đã được cập nhật từ nhân vật này.
+- Nhân vật: cú học y đã được chọn; bìa sách để trơn, chỉ có dải đánh dấu trang màu xanh ngọc. Bốn biểu cảm dùng trong các màn làm bài đã được cập nhật từ nhân vật này.
 - Chỉ nghiệm thu giao diện với dữ liệu thật sau khi duyệt bản local; dữ liệu mẫu chưa đại diện cho mọi dạng câu hỏi và độ dài nội dung.

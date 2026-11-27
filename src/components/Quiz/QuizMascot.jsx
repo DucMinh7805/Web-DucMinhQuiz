@@ -10,7 +10,7 @@ export default function QuizMascot({ expression = 'welcome' }) {
   return (
     <span aria-hidden="true" className="relative block h-20 w-20 shrink-0 overflow-hidden sm:h-24 sm:w-24">
       <img
-        src="/mascot/diamond-quiz-owl-expressions-v1.png"
+        src="/mascot/diamond-quiz-owl-expressions-v2.png"
         alt=""
         width="160"
         height="160"
