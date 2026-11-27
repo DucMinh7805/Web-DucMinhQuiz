@@ -55,5 +55,5 @@ flowchart LR
 
 ## Quyết định còn để bàn
 
-- Nhân vật: hai bản phác mới chỉ để so sánh hướng tạo hình. Chưa chọn nhân vật và bộ biểu cảm cuối.
+- Nhân vật: cú học y đã được chọn; dấu hiệu DiamondQuiz nằm trên bìa sách dưới dạng kim cương có dấu chọn. Bốn biểu cảm dùng trong các màn làm bài đã được cập nhật từ nhân vật này.
 - Chỉ nghiệm thu giao diện với dữ liệu thật sau khi duyệt bản local; dữ liệu mẫu chưa đại diện cho mọi dạng câu hỏi và độ dài nội dung.
