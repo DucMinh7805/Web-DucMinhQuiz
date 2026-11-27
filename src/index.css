@@ -2,6 +2,8 @@
 @import '@fontsource/inter/500.css';
 @import '@fontsource/inter/600.css';
 @import '@fontsource/inter/700.css';
+@import '@fontsource/inter/800.css';
+@import '@fontsource/inter/900.css';
 
 .quiz-round-checkbox {
   appearance: none;
@@ -58,7 +60,7 @@
   }
 
   body {
-    @apply antialiased text-slate-800 bg-surface dark:bg-navy-900;
+    @apply font-sans antialiased text-slate-800 bg-surface dark:bg-navy-900;
     min-height: 100dvh;
   }
 }

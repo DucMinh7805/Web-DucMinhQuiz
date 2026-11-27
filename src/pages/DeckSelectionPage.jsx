@@ -1,8 +1,8 @@
 import { useState, useMemo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  ChevronLeft, Clock, BarChart,
-  Sparkles, X, CheckCircle2, Lock, HelpCircle, Flag, Layers, Search
+  ChevronLeft, Clock,
+  Sparkles, X, CheckCircle2, Lock, Flag, Layers, Search
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate, useParams, useOutletContext } from 'react-router-dom';
@@ -176,21 +176,20 @@ export default function DeckSelectionPage() {
   const hasPrice = Boolean(subject?.price && subject.price !== 0 && subject.price !== '0' && Number(subject.price) > 0);
 
   return (
-    <div className="min-h-full py-4 sm:py-6 px-4 sm:px-8 lg:px-12 w-full space-y-3.5 sm:space-y-4">
+    <div className="min-h-full w-full space-y-5 px-4 py-5 sm:px-8 sm:py-7 lg:px-12">
       <Breadcrumb items={[
         { label: subject.categoryName || 'Danh mục', to: subject.categoryId ? `/category/${subject.categoryId}` : undefined },
         { label: subject.name || 'Chọn bộ đề' }
       ]} />
       {/* Header Môn Học */}
-      <div className="bg-white/80 dark:bg-[#0c1222]/90 backdrop-blur-xl rounded-2xl sm:rounded-3xl p-4 sm:p-6 border border-slate-200/80 dark:border-white/10 shadow-sm relative overflow-hidden">
-        <div className="absolute top-0 right-0 w-64 h-64 bg-gradient-to-bl from-teal-500/10 via-cyan-500/5 to-transparent rounded-bl-full pointer-events-none"></div>
+      <div className="relative overflow-hidden rounded-[28px] border border-teal-100 bg-[#f1faf8] px-5 py-4 dark:border-teal-500/15 dark:bg-[#102522] sm:px-7 sm:py-5">
         <div className="relative z-10">
           <button 
             onClick={() => navigate(subject.categoryId ? `/category/${subject.categoryId}` : '/')} 
-            className="group inline-flex items-center text-xs font-bold text-slate-500 dark:text-slate-400 hover:text-teal-600 dark:hover:text-teal-400 mb-2 sm:mb-3 transition-colors w-fit bg-slate-100/80 dark:bg-white/5 hover:bg-slate-200/60 dark:hover:bg-white/10 px-2.5 py-1 rounded-lg border border-slate-200/80 dark:border-white/10 shadow-2xs"
+            className="group mb-1 inline-flex min-h-10 items-center gap-1 text-sm font-medium text-teal-800 transition-colors hover:text-teal-600 dark:text-teal-200 dark:hover:text-teal-100"
             title={`Trở về ${subject.categoryName || 'Danh mục'}`}
           >
-            <ChevronLeft className="h-3.5 w-3.5 mr-1 group-hover:-translate-x-0.5 transition-transform text-slate-400 group-hover:text-teal-500" />
+            <ChevronLeft className="h-4 w-4 transition-transform group-hover:-translate-x-0.5" />
             <span>Quay lại</span>
           </button>
           
@@ -198,10 +197,10 @@ export default function DeckSelectionPage() {
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.4 }}
-            className="flex flex-col sm:flex-row sm:items-center gap-3.5 sm:gap-4 mb-3 sm:mb-4"
+            className="mb-3 flex items-center gap-3 sm:gap-4"
           >
             {subject.icon && (
-              <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-xl sm:rounded-2xl overflow-hidden shrink-0 shadow-sm bg-teal-500/10 dark:bg-teal-500/20 flex items-center justify-center border border-teal-500/20">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-teal-200 bg-white/70 sm:h-14 sm:w-14">
                 <img 
                   src={getDirectImageUrl(subject.icon)} 
                   alt={subject.name} 
@@ -212,30 +211,25 @@ export default function DeckSelectionPage() {
               </div>
             )}
             <div>
-              <h1 className="text-xl sm:text-2xl lg:text-3xl font-black text-slate-900 dark:text-white mb-1">
-                <span className="inline-block py-0.5 leading-normal text-teal-600 dark:text-teal-400">
+              <h1 className="mb-1 text-[1.4rem] font-semibold leading-tight tracking-tight text-slate-900 dark:text-white sm:text-[1.8rem]">
+                <span className="inline-block py-0.5 leading-normal">
                   {subject.name}
                 </span>
               </h1>
               {subject.description && (
-                <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 font-medium mb-2">
+                <p className="mb-2 text-sm leading-6 text-slate-600 dark:text-slate-300">
                   {subject.description}
                 </p>
               )}
             </div>
           </motion.div>
           
-          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 text-xs sm:text-sm font-semibold text-slate-600 dark:text-slate-300">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-3 text-sm text-slate-600 dark:text-slate-300">
             {decks.length > 0 ? (
               <>
-                <div className="flex items-center bg-teal-500/10 dark:bg-teal-500/20 text-teal-800 dark:text-teal-300 border border-teal-500/20 px-3 py-1.5 rounded-xl">
-                  <BarChart className="w-4 h-4 mr-1.5 text-teal-600 dark:text-teal-400" />
-                  {decks.length} bộ đề thi
-                </div>
-                <div className="flex items-center bg-slate-100 dark:bg-white/5 text-slate-700 dark:text-slate-300 px-3 py-1.5 rounded-xl border border-slate-200/60 dark:border-white/5">
-                  <HelpCircle className="w-4 h-4 mr-1.5 text-sky-500" />
-                  {totalQuestions} câu hỏi
-                </div>
+                <span>{decks.length} bộ đề</span>
+                <span aria-hidden="true" className="text-teal-400">·</span>
+                <span>{totalQuestions} câu hỏi</span>
               </>
             ) : (
               <div className="flex items-center bg-amber-500/10 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30 px-3.5 py-1.5 rounded-xl font-bold">
@@ -268,13 +262,20 @@ export default function DeckSelectionPage() {
         </div>
       </div>
 
+      <div className="flex items-end justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold tracking-tight text-slate-900 dark:text-white sm:text-xl">Bộ đề của môn</h2>
+          <p className="mt-1 text-sm leading-5 text-slate-500 dark:text-slate-400">Chọn đề để làm bài. Có thể gộp thêm ở bước chuẩn bị.</p>
+        </div>
+      </div>
+
       {/* Bộ Lọc Theo Tag (Cột F tab Upde) */}
       {availableTags.length > 1 && (
         <div className="space-y-2.5">
           <div className="flex items-center space-x-2">
             <Sparkles className="w-3.5 h-3.5 text-teal-500" />
-            <h3 className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-              Lọc theo tag &amp; chủ đề:
+            <h3 className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+              Lọc theo chủ đề
             </h3>
           </div>
 
@@ -285,8 +286,8 @@ export default function DeckSelectionPage() {
                 onClick={() => setActiveTag(tag.id)}
                 className={`px-3.5 py-1.5 rounded-2xl text-xs font-extrabold transition-all ${
                   activeTag === tag.id 
-                  ? 'bg-gradient-to-r from-teal-500 to-cyan-500 text-white shadow-md shadow-teal-500/20' 
-                  : 'bg-white/80 dark:bg-[#0c1222]/80 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-white/10'
+                  ? 'bg-teal-700 text-white'
+                  : 'bg-white dark:bg-[#0c1222]/80 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-white/10'
                 }`}
               >
                 {tag.label}
@@ -298,13 +299,13 @@ export default function DeckSelectionPage() {
 
       {/* Danh sách Bộ đề (Row View Gọn Gàng kèm STT hoặc Thông báo Đang cập nhật) */}
       {filteredDecks.length === 0 ? (
-        <div className="bg-white/80 dark:bg-[#0c1222]/90 backdrop-blur-xl rounded-3xl p-6 sm:p-8 text-center border border-slate-200/80 dark:border-white/10 shadow-sm my-4 flex items-center justify-center space-x-2 text-slate-600 dark:text-slate-300 font-bold text-sm sm:text-base">
-          <Clock className="w-5 h-5 text-amber-500 shrink-0" />
-          <span>Đề thi đang cập nhật</span>
+        <div className="rounded-[24px] border border-slate-200 bg-white p-7 text-center dark:border-white/10 dark:bg-[#0c1222] sm:p-10">
+          <p className="text-sm font-medium text-slate-700 dark:text-slate-200">{decks.length ? 'Chưa có đề phù hợp với bộ lọc này.' : 'Đề thi đang cập nhật.'}</p>
+          {decks.length > 0 && <button type="button" onClick={() => setActiveTag('all')} className="mt-3 min-h-11 text-sm font-semibold text-teal-700 hover:underline dark:text-teal-300">Xem tất cả đề</button>}
         </div>
       ) : (
-        <div className="space-y-3.5">
-          <AnimatePresence>
+        <div className="overflow-hidden rounded-[24px] border border-slate-200 bg-white dark:border-white/10 dark:bg-[#0c1222]">
+          <AnimatePresence key={subject.id}>
           {filteredDecks.map((deck, index) => {
             const deckId = deck.path ? deck.path.split('/')[1] : null;
             const progress = (user?.progress && user.progress[id] && deckId && user.progress[id][deckId]) 
@@ -326,20 +327,20 @@ export default function DeckSelectionPage() {
                 initial={{ opacity: 0, y: 15 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.95 }}
-                transition={{ duration: 0.3, delay: 0.04 * index }}
-                key={deck.id || index}
-                className="group relative flex flex-col justify-between gap-4 rounded-2xl border border-slate-200/80 bg-white/90 p-4 shadow-sm transition-colors hover:border-teal-500/40 dark:border-white/10 dark:bg-[#0c1222]/90 sm:flex-row sm:items-center sm:p-5"
+                transition={{ duration: 0.3, delay: Math.min(index, 6) * 0.04 }}
+                key={deck.path || deck.id || index}
+                className="group relative flex flex-col justify-between gap-3 border-b border-slate-100 px-4 py-4 transition-colors last:border-b-0 hover:bg-teal-50/40 dark:border-white/10 dark:hover:bg-white/[0.03] sm:flex-row sm:items-center sm:gap-5 sm:px-6 sm:py-5"
               >
                 <button type="button" onClick={() => setReportDeck(deck)} className="absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-full text-amber-700 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-white/10" title="Báo lỗi bộ đề" aria-label={`Báo lỗi bộ đề ${deckTitle}`}><Flag className="h-4 w-4" /></button>
                 <div className="flex items-start sm:items-center space-x-3.5 flex-1 min-w-0">
                   {/* Khung Số Thứ Tự (STT) */}
-                  <div className="w-10 h-10 rounded-2xl bg-teal-500/10 dark:bg-teal-500/20 text-teal-700 dark:text-teal-300 font-black text-xs sm:text-sm flex items-center justify-center shrink-0 border border-teal-500/20 shadow-xs mt-0.5 sm:mt-0">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-teal-50 text-xs font-semibold text-teal-800 dark:bg-teal-500/10 dark:text-teal-300 sm:h-10 sm:w-10 sm:text-sm">
                     {String(index + 1).padStart(2, '0')}
                   </div>
 
                   <div className="flex-1 min-w-0">
-                    <div className="flex flex-wrap items-center gap-2 mb-1">
-                      <h3 className="pr-8 text-base font-semibold leading-snug text-slate-900 transition-colors group-hover:text-teal-600 dark:text-white dark:group-hover:text-teal-400 sm:text-lg">
+                    <div className="mb-1 flex flex-wrap items-center gap-2 pr-10">
+                      <h3 className="text-base font-semibold leading-snug text-slate-900 transition-colors group-hover:text-teal-700 dark:text-white dark:group-hover:text-teal-400 sm:text-[17px]">
                         {deckTitle}
                       </h3>
 
@@ -380,9 +381,9 @@ export default function DeckSelectionPage() {
                 </div>
                 
                 {/* Nút Vào Làm Bài: Tinh gọn, basic */}
-                <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto sm:pr-10">
+                <div className="flex w-full shrink-0 flex-col items-stretch gap-2 pl-[3.4rem] min-[400px]:flex-row sm:w-auto sm:items-center sm:pl-0 sm:pr-10">
                   {savedAttempt && isUnlocked && (
-                    <button type="button" onClick={() => navigate(savedAttempt.url)} className="min-h-11 min-w-0 flex-1 whitespace-nowrap rounded-xl bg-teal-600 px-3 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-teal-700 sm:flex-none">
+                    <button type="button" onClick={() => navigate(savedAttempt.url)} className="min-h-11 min-w-0 flex-1 whitespace-nowrap rounded-xl bg-teal-700 px-3 py-2.5 text-sm font-semibold text-white hover:bg-teal-800 sm:flex-none">
                       Tiếp tục · Câu {Math.min(savedAttempt.currentIndex + 1, savedAttempt.totalQuestions)}
                     </button>
                   )}
@@ -404,10 +405,10 @@ export default function DeckSelectionPage() {
                           limit: 'full'
                         });
                       }}
-                      className={`min-h-11 min-w-0 flex-1 whitespace-nowrap px-3 py-2.5 sm:flex-none sm:px-6 rounded-xl text-white font-semibold text-sm shadow-sm transition-colors cursor-pointer text-center flex items-center justify-center ${
+                      className={`min-h-11 min-w-0 flex-1 whitespace-nowrap px-3 py-2.5 sm:flex-none sm:px-6 rounded-xl font-semibold text-sm shadow-sm transition-colors cursor-pointer text-center flex items-center justify-center ${
                         !isUnlocked
-                          ? 'bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 shadow-amber-500/20'
-                          : 'bg-gradient-to-r from-teal-500 to-cyan-500 hover:from-teal-600 hover:to-cyan-600 shadow-teal-500/20'
+                          ? 'bg-amber-600 text-white hover:bg-amber-700 shadow-amber-500/20'
+                          : savedAttempt ? 'border border-teal-200 bg-white text-teal-800 shadow-none hover:bg-teal-50 dark:border-teal-500/40 dark:bg-transparent dark:text-teal-300' : 'bg-teal-700 text-white hover:bg-teal-800 shadow-teal-700/15'
                       }`}
                     >
                       {!isUnlocked && <Lock className="w-3.5 h-3.5 mr-1" />}
@@ -651,7 +652,7 @@ export default function DeckSelectionPage() {
                   setSelectedDeckForModal(null);
                   navigate(`/quiz/${encodeURIComponent(targetPath)}?${params.toString()}`);
                 }}
-                className="w-full py-4 rounded-2xl bg-gradient-to-r from-teal-500 via-teal-600 to-cyan-600 hover:from-teal-600 hover:to-cyan-700 text-white font-semibold text-[15px] sm:text-base shadow-xl shadow-teal-500/25 hover:scale-[1.01] active:scale-95 transition-all text-center cursor-pointer"
+                className="w-full min-h-12 rounded-xl bg-teal-700 px-4 py-3 text-center text-[15px] font-semibold text-white shadow-sm transition-colors hover:bg-teal-800 active:bg-teal-900 sm:text-base"
               >
                 Bắt đầu làm bài
               </button>

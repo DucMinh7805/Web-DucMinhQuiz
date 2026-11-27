@@ -68,6 +68,7 @@ export default function QuizPage({ getQuestionsByDeckPath, manifest }) {
 
   const rawQuestions = getQuestionsByDeckPath ? getQuestionsByDeckPath(actualPath) : null;
   const [activeQuestions, setActiveQuestions] = useState([]);
+  const initialQuestionsRef = useRef([]);
   
   // States
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -115,12 +116,20 @@ export default function QuizPage({ getQuestionsByDeckPath, manifest }) {
     if (startFresh) {
       clearAttemptCache(attemptCacheKey);
       const cleanUrl = new URL(window.location.href);
-      cleanUrl.searchParams.delete('fresh');
+      if (cleanUrl.hash.includes('?fresh=') || cleanUrl.hash.includes('&fresh=')) {
+        const [hashPath, hashQuery = ''] = cleanUrl.hash.slice(1).split('?');
+        const hashParams = new URLSearchParams(hashQuery);
+        hashParams.delete('fresh');
+        cleanUrl.hash = `${hashPath}${hashParams.size ? `?${hashParams}` : ''}`;
+      } else {
+        cleanUrl.searchParams.delete('fresh');
+      }
       window.history.replaceState(window.history.state, '', `${cleanUrl.pathname}${cleanUrl.search}${cleanUrl.hash}`);
     }
     const cached = startFresh ? null : readAttemptCache(attemptCacheKey);
     const questionMap = new Map(rawQuestions.map(question => [String(question.id), question]));
     const restoredQuestions = cached?.questionIds?.map(id => questionMap.get(String(id))).filter(Boolean) || [];
+    const restoredInitialQuestions = cached?.initialQuestionIds?.map(id => questionMap.get(String(id))).filter(Boolean) || [];
     const canRestore = restoredQuestions.length > 0 && restoredQuestions.length === cached?.questionIds?.length
       && (!cached.questionSignatures || restoredQuestions.every((question, index) =>
         questionResumeSignature(question) === cached.questionSignatures[index]));
@@ -157,6 +166,9 @@ export default function QuizPage({ getQuestionsByDeckPath, manifest }) {
       deadlineAtRef.current = Date.now() + pool.length * 90 * 1000;
     }
 
+    initialQuestionsRef.current = canRestore && restoredInitialQuestions.length === cached?.initialQuestionIds?.length && restoredInitialQuestions.length > 0
+      ? restoredInitialQuestions
+      : pool;
     setActiveQuestions(pool);
     setShuffledOptionsList(options.length === pool.length
       ? options
@@ -174,6 +186,7 @@ export default function QuizPage({ getQuestionsByDeckPath, manifest }) {
       writeAttemptCache(attemptCacheKey, {
         attemptId,
         questionIds: activeQuestions.map(question => String(question.id)),
+        initialQuestionIds: initialQuestionsRef.current.map(question => String(question.id)),
         questionSignatures: activeQuestions.map(questionResumeSignature),
         shuffledOptionsList,
         answers,
@@ -195,6 +208,7 @@ export default function QuizPage({ getQuestionsByDeckPath, manifest }) {
     exitCacheRef.current = {
       attemptId,
       questionIds: activeQuestions.map(question => String(question.id)),
+      initialQuestionIds: initialQuestionsRef.current.map(question => String(question.id)),
       questionSignatures: activeQuestions.map(questionResumeSignature),
       shuffledOptionsList,
       answers,
@@ -469,7 +483,13 @@ export default function QuizPage({ getQuestionsByDeckPath, manifest }) {
   };
 
   const handleRetakeAll = () => {
-    resetAttempt(activeQuestions);
+    const fullQuestions = initialQuestionsRef.current;
+    if (!fullQuestions.length) return;
+    setActiveQuestions(fullQuestions);
+    setShuffledOptionsList(fullQuestions.map(question =>
+      question.parsedOptions ? shuffleArray([...question.parsedOptions]) : []
+    ));
+    resetAttempt(fullQuestions);
   };
 
   const handleRetakeMistakes = () => {

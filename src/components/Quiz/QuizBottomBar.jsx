@@ -3,6 +3,7 @@ import {
   ChevronLeft, ChevronRight, Flag, Send, 
   Grid, X
 } from 'lucide-react';
+import { evaluateQuestionAnswer, hasQuestionAnswerKey, QUESTION_EVALUATION } from '../../utils/answerUtils';
 
 /**
  * QuizBottomBar: Thanh điều khiển ngang thông minh ở đáy trang làm bài
@@ -26,6 +27,7 @@ export default function QuizBottomBar({
 }) {
   const [isGridModalOpen, setIsGridModalOpen] = useState(false);
   const isCurrentFlagged = !!flaggedQuestions[currentIndex];
+  const hasUngradedQuestions = questions.some(question => !hasQuestionAnswerKey(question));
   
   const scrollContainerRef = useRef(null);
   const buttonRefs = useRef([]);
@@ -47,28 +49,9 @@ export default function QuizBottomBar({
     }
   };
 
-  const checkIsCorrect = (userAns, q) => {
-    if (userAns === undefined || userAns === null || !q) return false;
-    const correctArr = Array.isArray(q.answer)
-      ? q.answer.map(String)
-      : String(q.answer || '').split('|').map(s => s.trim()).filter(Boolean);
-    const userArr = Array.isArray(userAns)
-      ? userAns.map(String)
-      : String(userAns || '').split('|').map(s => s.trim()).filter(Boolean);
-
-    if (q.type === 'short_answer' || q.type === 'fill_in_blank') {
-      if (correctArr.length === 0) return true;
-      const uStr = userArr.join(' ').toLowerCase().trim();
-      const cStr = correctArr.join(' ').toLowerCase().trim();
-      return uStr === cStr || uStr.includes(cStr) || cStr.includes(uStr);
-    }
-
-    if (correctArr.length === 0) return false;
-    if (userArr.length !== correctArr.length) return false;
-    const sortedU = [...userArr].sort();
-    const sortedC = [...correctArr].sort();
-    return sortedU.every((val, i) => val === sortedC[i]);
-  };
+  const hasAnswer = value => Array.isArray(value)
+    ? value.length > 0
+    : value !== undefined && value !== null && String(value).trim() !== '';
 
   return (
     <>
@@ -111,7 +94,7 @@ export default function QuizBottomBar({
             >
               {Array.from({ length: totalQuestions }).map((_, idx) => {
                 const isCurrent = idx === currentIndex;
-                const isAnswered = userAnswers[idx] !== undefined && userAnswers[idx] !== null;
+                const isAnswered = hasAnswer(userAnswers[idx]);
                 const isFlagged = !!flaggedQuestions[idx];
 
                 let pillClass = 'bg-slate-100/90 dark:bg-white/5 text-slate-600 dark:text-slate-400 border-slate-200/60 dark:border-white/5 hover:border-teal-400';
@@ -120,10 +103,12 @@ export default function QuizBottomBar({
                   pillClass = 'bg-teal-700 text-white font-semibold border-teal-700';
                 } else if (isAnswered) {
                   if (mode === 'tutor') {
-                    const isCorrect = checkIsCorrect(userAnswers[idx], questions[idx]);
-                    pillClass = isCorrect
-                      ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-500/40 font-bold'
-                      : 'bg-rose-500/20 text-rose-700 dark:text-rose-300 border-rose-500/40 font-bold';
+                    const evaluation = evaluateQuestionAnswer(questions[idx], userAnswers[idx]);
+                    pillClass = evaluation === QUESTION_EVALUATION.CORRECT
+                      ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-500/40 font-semibold'
+                      : evaluation === QUESTION_EVALUATION.UNGRADED
+                        ? 'bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/30 font-semibold'
+                        : 'bg-rose-500/20 text-rose-700 dark:text-rose-300 border-rose-500/40 font-semibold';
                   } else {
                     pillClass = 'bg-teal-500/15 text-teal-700 dark:text-teal-300 border-teal-500/30 font-bold';
                   }
@@ -202,8 +187,8 @@ export default function QuizBottomBar({
           >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-white/10">
               <div>
-                <h3 className="font-extrabold text-slate-900 dark:text-white text-base">
-                  Bảng Lưới Câu Hỏi ({totalQuestions} câu)
+                <h3 className="text-base font-semibold text-slate-900 dark:text-white">
+                  Bảng câu hỏi ({totalQuestions} câu)
                 </h3>
                 <p className="text-xs text-slate-400 mt-0.5">
                   Đã làm: <strong className="text-teal-600 dark:text-teal-400">{answeredCount}</strong> / {totalQuestions} câu
@@ -220,7 +205,7 @@ export default function QuizBottomBar({
             <div className="grid max-h-[55dvh] grid-cols-5 gap-2 overflow-y-auto p-1 custom-scrollbar sm:grid-cols-6">
               {Array.from({ length: totalQuestions }).map((_, idx) => {
                 const isCurrent = idx === currentIndex;
-                const isAnswered = userAnswers[idx] !== undefined && userAnswers[idx] !== null;
+                const isAnswered = hasAnswer(userAnswers[idx]);
                 const isFlagged = !!flaggedQuestions[idx];
 
                 let btnStyle = 'bg-slate-100 dark:bg-white/5 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-white/5';
@@ -229,10 +214,12 @@ export default function QuizBottomBar({
                   btnStyle = 'bg-teal-700 text-white font-semibold border-teal-700';
                 } else if (isAnswered) {
                   if (mode === 'tutor') {
-                    const isCorrect = checkIsCorrect(userAnswers[idx], questions[idx]);
-                    btnStyle = isCorrect
-                      ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-500/40 font-bold'
-                      : 'bg-rose-500/20 text-rose-700 dark:text-rose-300 border-rose-500/40 font-bold';
+                    const evaluation = evaluateQuestionAnswer(questions[idx], userAnswers[idx]);
+                    btnStyle = evaluation === QUESTION_EVALUATION.CORRECT
+                      ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-500/40 font-semibold'
+                      : evaluation === QUESTION_EVALUATION.UNGRADED
+                        ? 'bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/30 font-semibold'
+                        : 'bg-rose-500/20 text-rose-700 dark:text-rose-300 border-rose-500/40 font-semibold';
                   } else {
                     btnStyle = 'bg-teal-500/15 text-teal-700 dark:text-teal-300 border-teal-500/30 font-bold';
                   }
@@ -263,6 +250,7 @@ export default function QuizBottomBar({
                   <>
                     <span className="flex items-center"><span className="w-2.5 h-2.5 rounded-full bg-emerald-500 mr-1" /> Đúng</span>
                     <span className="flex items-center"><span className="w-2.5 h-2.5 rounded-full bg-rose-500 mr-1" /> Sai</span>
+                    {hasUngradedQuestions && <span className="flex items-center"><span className="mr-1 h-2.5 w-2.5 rounded-full bg-blue-500" /> Chưa chấm</span>}
                   </>
                 ) : (
                   <span className="flex items-center"><span className="w-2.5 h-2.5 rounded-full bg-teal-500 mr-1" /> Đã làm</span>
@@ -276,7 +264,7 @@ export default function QuizBottomBar({
                 }}
                 className="px-4 py-2 rounded-xl bg-gradient-to-r from-teal-500 to-cyan-500 text-white font-bold text-xs"
               >
-                Nộp bài thi
+                Nộp bài
               </button>
             </div>
           </div>

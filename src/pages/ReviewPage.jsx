@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { 
   ArrowLeft, RotateCcw, CheckCircle2, XCircle, 
-  Award, Bookmark, Flag, BookOpen
+  Bookmark, Flag, BookOpen, Circle
 } from 'lucide-react';
 import DeepCitationCard from '../components/Quiz/DeepCitationCard';
 import { motion } from 'motion/react';
@@ -38,50 +38,58 @@ export default function ReviewPage({
   const gradedTotal = questions.filter(hasQuestionAnswerKey).length;
   const ungradedCount = total - gradedTotal;
   const accuracy = gradedTotal > 0 ? Math.round((score / gradedTotal) * 100) : 0;
-  const wrongCount = Math.max(0, gradedTotal - score);
+  const unansweredCount = questions.filter((question, idx) => hasQuestionAnswerKey(question) && splitAnswerValues(answers[idx]).length === 0).length;
+  const wrongCount = Math.max(0, gradedTotal - score - unansweredCount);
+  const retryCount = wrongCount + unansweredCount;
+  const retryLabel = wrongCount > 0 && unansweredCount > 0
+    ? `${retryCount} câu sai hoặc bỏ trống`
+    : wrongCount > 0 ? `${wrongCount} câu sai` : `${unansweredCount} câu bỏ trống`;
   const flaggedCount = Object.values(flagged || {}).filter(Boolean).length;
 
   // Lọc câu hỏi theo tab
   const filteredIndices = questions.map((_, idx) => idx).filter(idx => {
     const evaluation = evaluateQuestionAnswer(questions[idx], answers[idx]);
     if (filter === 'correct') return evaluation === QUESTION_EVALUATION.CORRECT;
-    if (filter === 'wrong') return evaluation === QUESTION_EVALUATION.INCORRECT;
+    if (filter === 'wrong') return evaluation === QUESTION_EVALUATION.INCORRECT && splitAnswerValues(answers[idx]).length > 0;
+    if (filter === 'unanswered') return hasQuestionAnswerKey(questions[idx]) && splitAnswerValues(answers[idx]).length === 0;
     if (filter === 'ungraded') return evaluation === QUESTION_EVALUATION.UNGRADED;
     if (filter === 'flagged') return !!flagged[idx];
     return true;
   });
 
   const getEvaluation = (acc) => {
-    if (acc >= 85) return { text: 'Xuất sắc! Nắm vững kiến thức lâm sàng', color: 'text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/40' };
-    if (acc >= 70) return { text: 'Tốt! Đạt chuẩn năng lực', color: 'text-teal-700 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/40 border-teal-200 dark:border-teal-800/40' };
-    if (acc >= 50) return { text: 'Trung bình! Cần ôn luyện thêm các ca bệnh khó', color: 'text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800/40' };
-    return { text: 'Cần củng cố lại lý thuyết & cơ chế bệnh học', color: 'text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800/40' };
+    if (acc >= 85) return { text: 'Xuất sắc! Nắm vững kiến thức lâm sàng', color: 'text-emerald-700 dark:text-emerald-300' };
+    if (acc >= 70) return { text: 'Tốt! Đạt chuẩn năng lực', color: 'text-teal-700 dark:text-teal-300' };
+    if (acc >= 50) return { text: 'Trung bình! Cần ôn luyện thêm các ca bệnh khó', color: 'text-amber-700 dark:text-amber-300' };
+    return { text: 'Cần củng cố lại lý thuyết & cơ chế bệnh học', color: 'text-rose-700 dark:text-rose-300' };
   };
 
   const evaluation = gradedTotal > 0
-    ? getEvaluation(accuracy)
-    : { text: 'Bộ đề chưa có barem để chấm tự động', color: 'text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800/40' };
+    ? gradedTotal === unansweredCount
+      ? { text: 'Bài chưa có câu trả lời', color: 'text-slate-700 dark:text-slate-300' }
+      : getEvaluation(accuracy)
+    : { text: 'Bộ đề chưa có barem để chấm tự động', color: 'text-blue-700 dark:text-blue-300' };
 
   return (
-    <div className="min-h-screen bg-slate-50/80 dark:bg-[#060a14] py-6 px-3 sm:px-6 lg:px-10 text-slate-800 dark:text-slate-200">
+    <div className="min-h-screen bg-[#f4f8f7] px-4 py-5 text-slate-800 dark:bg-[#091b22] dark:text-slate-200 sm:px-6 sm:py-7 lg:px-10">
       <div className="w-full max-w-6xl mx-auto space-y-6">
 
         {/* Top Navigation */}
-        <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2 sm:justify-between">
           <button
             onClick={() => navigate(subjectId ? `/subject/${subjectId}` : '/')}
-            className="flex items-center text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-300 hover:text-teal-600 dark:hover:text-teal-400 bg-white/90 dark:bg-[#0b1120]/90 px-4 py-2 rounded-2xl border border-slate-200 dark:border-white/10 shadow-sm transition-all"
+            className="flex min-h-11 min-w-0 flex-1 items-center justify-center rounded-xl border border-slate-200 bg-white px-2 py-2 text-xs font-semibold text-slate-700 transition-colors hover:text-teal-700 dark:border-white/10 dark:bg-[#0b1120]/90 dark:text-slate-300 sm:flex-none sm:px-4 sm:text-sm"
           >
-            <ArrowLeft className="w-4 h-4 mr-1.5" />
-            Về danh sách đề thi
+            <ArrowLeft className="mr-1.5 h-4 w-4 shrink-0" />
+            <span className="sm:hidden">Danh sách đề</span><span className="hidden sm:inline">Về danh sách đề thi</span>
           </button>
           
           <button
             onClick={() => navigate('/mistakes')}
-            className="flex items-center text-xs sm:text-sm font-bold text-teal-700 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/40 hover:bg-teal-100 dark:hover:bg-teal-900/50 px-4 py-2 rounded-2xl border border-teal-200 dark:border-teal-800/40 transition-all shadow-sm"
+            className="flex min-h-11 min-w-0 flex-1 items-center justify-center rounded-xl border border-teal-200 bg-teal-50 px-2 py-2 text-xs font-semibold text-teal-700 transition-colors hover:bg-teal-100 dark:border-teal-800/40 dark:bg-teal-950/40 dark:text-teal-300 sm:flex-none sm:px-4 sm:text-sm"
           >
-            <Bookmark className="w-4 h-4 mr-1.5" />
-            Sổ tay câu sai ({user?.mistakes?.length || 0})
+            <Bookmark className="mr-1.5 h-4 w-4 shrink-0" />
+            <span className="sm:hidden">Sổ câu sai ({user?.mistakes?.length || 0})</span><span className="hidden sm:inline">Sổ tay câu sai ({user?.mistakes?.length || 0})</span>
           </button>
         </div>
 
@@ -89,14 +97,12 @@ export default function ReviewPage({
         <motion.div
           initial={{ opacity: 0, y: 15 }}
           animate={{ opacity: 1, y: 0 }}
-          className="bg-white/90 dark:bg-[#0b1120]/90 backdrop-blur-xl rounded-3xl p-6 sm:p-8 border border-slate-200/80 dark:border-white/10 shadow-lg relative overflow-hidden"
+          className="relative overflow-hidden rounded-[28px] border border-slate-200 bg-white p-4 dark:border-white/10 dark:bg-[#0c1222] sm:p-8"
         >
-          <div className="absolute top-0 inset-x-0 h-2 bg-gradient-to-r from-teal-500 to-cyan-500" />
-
-          <div className="flex flex-col md:flex-row items-center justify-between gap-6">
+          <div className="flex flex-col items-start justify-between gap-6 md:flex-row md:items-center">
             {/* Left: Accuracy Circle */}
-            <div className="flex items-center space-x-6">
-              <div className="relative w-24 h-24 sm:w-28 sm:h-28 shrink-0">
+            <div className="flex min-w-0 items-center gap-3 sm:gap-6">
+              <div className="relative h-20 w-20 shrink-0 min-[400px]:h-24 min-[400px]:w-24 sm:h-28 sm:w-28">
                 <svg className="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
                   <circle cx="50" cy="50" r="42" stroke="currentColor" strokeWidth="8" fill="transparent" className="text-slate-100 dark:text-white/10" />
                   <circle
@@ -118,43 +124,43 @@ export default function ReviewPage({
                 </div>
               </div>
 
-              <div>
-                <span className="text-xs font-bold text-teal-600 dark:text-teal-400 uppercase tracking-wider">{deckName || 'Tổng kết bài thi'}</span>
-                <h2 className="text-2xl font-black text-slate-900 dark:text-white mt-0.5">Kết quả bài làm</h2>
-                <div className={`mt-2 inline-flex items-center px-3 py-1 rounded-xl text-xs font-bold border ${evaluation.color}`}>
-                  <Award className="w-3.5 h-3.5 mr-1.5" />
+              <div className="min-w-0">
+                <span className="text-xs font-semibold text-teal-700 dark:text-teal-400 uppercase tracking-wider">{deckName || 'Tổng kết bài thi'}</span>
+                <h2 className="mt-1 text-lg font-semibold tracking-tight text-slate-900 dark:text-white min-[400px]:text-xl sm:text-2xl">Kết quả bài làm</h2>
+                <div className={`mt-2 flex items-start text-sm font-medium leading-5 ${evaluation.color}`}>
                   {evaluation.text}
                 </div>
               </div>
             </div>
 
             {/* Right: Quick Stats */}
-            <div className="flex flex-wrap sm:flex-nowrap gap-3 w-full md:w-auto">
-              <div className="flex-1 sm:flex-none p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/40 text-center min-w-[90px]">
-                <div className="text-lg font-black text-emerald-700 dark:text-emerald-300">{score}</div>
-                <div className="text-[11px] font-bold text-emerald-800 dark:text-emerald-300">Câu đúng</div>
+            <div className="grid w-full grid-cols-3 divide-x divide-slate-200 border-y border-slate-200 py-3 dark:divide-white/10 dark:border-white/10 md:w-auto md:min-w-72 md:border-y-0 md:py-0">
+              <div className="min-w-0 px-2 text-center sm:px-4">
+                <div className="text-xl font-semibold text-emerald-700 dark:text-emerald-300">{score}</div>
+                <div className="text-xs text-slate-600 dark:text-slate-400">Câu đúng</div>
               </div>
-              <div className="flex-1 sm:flex-none p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/40 text-center min-w-[90px]">
-                <div className="text-lg font-black text-rose-700 dark:text-rose-300">{wrongCount}</div>
-                <div className="text-[11px] font-bold text-rose-800 dark:text-rose-300">Câu sai</div>
+              <div className="min-w-0 px-2 text-center sm:px-4">
+                <div className="text-xl font-semibold text-rose-700 dark:text-rose-300">{wrongCount}</div>
+                <div className="text-xs text-slate-600 dark:text-slate-400">Câu sai</div>
               </div>
-              <div className="flex-1 sm:flex-none p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/40 text-center min-w-[90px]">
-                <div className="text-lg font-black text-amber-700 dark:text-amber-300">{ungradedCount}</div>
-                <div className="text-[11px] font-bold text-amber-800 dark:text-amber-300">Chưa chấm tự động</div>
+              <div className="min-w-0 px-2 text-center sm:px-4">
+                <div className="text-xl font-semibold text-amber-700 dark:text-amber-300">{unansweredCount}</div>
+                <div className="text-xs leading-4 text-slate-600 dark:text-slate-400">Bỏ trống</div>
               </div>
             </div>
           </div>
+          {ungradedCount > 0 && <p className="mt-4 text-sm text-blue-700 dark:text-blue-300">{ungradedCount} câu chưa có barem để chấm tự động.</p>}
 
           {/* Action Buttons */}
-          <div className="flex flex-wrap gap-3 mt-6 pt-6 border-t border-slate-100 dark:border-white/10">
-            {wrongCount > 0 && onRetakeMistakes && (
+          <div className="mt-6 flex flex-col gap-2.5 border-t border-slate-100 pt-5 dark:border-white/10 min-[400px]:flex-row min-[400px]:flex-wrap sm:gap-3 sm:pt-6">
+            {retryCount > 0 && onRetakeMistakes && (
               <button
                 type="button"
                 onClick={onRetakeMistakes}
-                className="flex-1 flex items-center justify-center px-4 py-3 bg-gradient-to-r from-rose-500 to-rose-600 hover:from-rose-600 hover:to-rose-700 text-white rounded-2xl font-bold text-xs sm:text-sm shadow-md shadow-rose-500/20 transition-all"
+                className="flex min-h-11 flex-1 items-center justify-center rounded-xl bg-teal-700 px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-teal-800"
               >
                 <RotateCcw className="w-4 h-4 mr-2" />
-                Luyện lại {wrongCount} câu làm sai
+                Ôn lại {retryLabel}
               </button>
             )}
 
@@ -162,7 +168,7 @@ export default function ReviewPage({
               <button
                 type="button"
                 onClick={onRetakeAll}
-                className="flex-1 flex items-center justify-center px-4 py-3 bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/15 text-slate-800 dark:text-slate-200 rounded-2xl font-bold text-xs sm:text-sm transition-all"
+                className="flex min-h-11 flex-1 items-center justify-center rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 dark:border-white/15 dark:text-slate-200 dark:hover:bg-white/5"
               >
                 <RotateCcw className="w-4 h-4 mr-2" />
                 Làm lại toàn bộ đề
@@ -204,6 +210,14 @@ export default function ReviewPage({
             >
               Câu sai ({wrongCount})
             </button>
+            {unansweredCount > 0 && (
+              <button
+                onClick={() => setFilter('unanswered')}
+                className={`rounded-2xl px-4 py-2 text-xs font-bold transition-all sm:text-sm ${filter === 'unanswered' ? 'bg-amber-600 text-white' : 'border border-slate-200 bg-white text-amber-800 hover:bg-amber-50 dark:border-white/10 dark:bg-[#0b1120] dark:text-amber-300'}`}
+              >
+                Bỏ trống ({unansweredCount})
+              </button>
+            )}
             {ungradedCount > 0 && (
               <button
                 onClick={() => setFilter('ungraded')}
@@ -237,6 +251,12 @@ export default function ReviewPage({
 
         {/* Detailed Questions Review List */}
         <div className="space-y-4">
+          {filteredIndices.length === 0 && (
+            <div className="rounded-2xl border border-slate-200 bg-white px-5 py-10 text-center dark:border-white/10 dark:bg-[#0c1222]">
+              <p className="text-sm text-slate-600 dark:text-slate-300">Không có câu nào trong mục này.</p>
+              <button type="button" onClick={() => setFilter('all')} className="mt-3 min-h-11 text-sm font-semibold text-teal-700 hover:underline dark:text-teal-300">Xem tất cả câu</button>
+            </div>
+          )}
           {filteredIndices.map(idx => {
             const q = questions[idx];
             const userAns = answers[idx];
@@ -244,19 +264,26 @@ export default function ReviewPage({
             const isCorrect = questionEvaluation === QUESTION_EVALUATION.CORRECT;
             const isUngraded = questionEvaluation === QUESTION_EVALUATION.UNGRADED;
             const isFlag = !!flagged[idx];
-            const parsedOptions = q.parsedOptions || (q.options ? q.options.split('|') : []);
+            const parsedOptions = Array.isArray(q.parsedOptions)
+              ? q.parsedOptions
+              : Array.isArray(q.options)
+                ? q.options.map(option => typeof option === 'string' ? option : option.text).filter(Boolean)
+                : typeof q.options === 'string' ? q.options.split('|') : [];
             const imageUrls = getQuestionImageUrls(q.image || q.imageUrl);
             const isExplanationOpen = Boolean(expandedExplanations[idx]);
 
             const userArr = splitAnswerValues(userAns);
+            const isUnanswered = userArr.length === 0 && !isUngraded;
 
             return (
               <motion.div
                 key={idx}
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
-                className={`bg-white/90 dark:bg-[#0b1120]/90 backdrop-blur-xl rounded-3xl p-5 sm:p-7 border transition-all shadow-md ${
-                  isUngraded
+                className={`rounded-3xl border bg-white/90 p-4 shadow-sm transition-colors dark:bg-[#0b1120]/90 sm:p-7 ${
+                  isUnanswered
+                    ? 'border-slate-200/80 dark:border-white/10'
+                    : isUngraded
                     ? 'border-blue-300/80 dark:border-blue-900/60 bg-blue-50/20 dark:bg-blue-950/15'
                     : isCorrect 
                     ? 'border-slate-200/80 dark:border-white/10' 
@@ -266,8 +293,10 @@ export default function ReviewPage({
                 {/* Header of Question Card */}
                 <div className="flex items-center justify-between pb-3 mb-4 border-b border-slate-100 dark:border-white/10">
                   <div className="flex items-center space-x-2.5">
-                    <span className={`w-9 h-9 rounded-xl font-black text-sm flex items-center justify-center ${
-                      isUngraded
+                    <span className={`flex h-9 w-9 items-center justify-center rounded-xl text-sm font-semibold ${
+                      isUnanswered
+                        ? 'bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300'
+                        : isUngraded
                         ? 'bg-blue-500/20 text-blue-700 dark:text-blue-300'
                         : isCorrect 
                         ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300' 
@@ -275,14 +304,16 @@ export default function ReviewPage({
                     }`}>
                       {idx + 1}
                     </span>
-                    <span className={`text-xs font-extrabold px-3 py-1.5 rounded-xl flex items-center ${
-                      isUngraded
+                    <span className={`flex items-center rounded-xl px-3 py-1.5 text-xs font-semibold ${
+                      isUnanswered
+                        ? 'bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300'
+                        : isUngraded
                         ? 'bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-500/30'
                         : isCorrect 
                         ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30' 
                         : 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30'
                     }`}>
-                      {isUngraded ? <Bookmark className="w-3.5 h-3.5 mr-1.5" /> : isCorrect ? <CheckCircle2 className="w-3.5 h-3.5 mr-1.5" /> : <XCircle className="w-3.5 h-3.5 mr-1.5" />}
+                      {isUnanswered ? <Circle className="w-3.5 h-3.5 mr-1.5" /> : isUngraded ? <Bookmark className="w-3.5 h-3.5 mr-1.5" /> : isCorrect ? <CheckCircle2 className="w-3.5 h-3.5 mr-1.5" /> : <XCircle className="w-3.5 h-3.5 mr-1.5" />}
                       {isUngraded ? 'Chưa chấm tự động' : isCorrect ? 'Đã trả lời đúng' : (userArr.length > 0 ? 'Đã trả lời sai' : 'Chưa trả lời')}
                     </span>
                   </div>
@@ -303,7 +334,7 @@ export default function ReviewPage({
                 </div>
 
                 {/* Question Content */}
-                <div className="text-base sm:text-lg font-bold text-slate-900 dark:text-white leading-relaxed mb-4 whitespace-pre-line">
+                <div className="mb-4 whitespace-pre-line text-base font-semibold leading-relaxed text-slate-900 dark:text-white sm:text-lg">
                   {q.question}
                 </div>
 
@@ -321,32 +352,26 @@ export default function ReviewPage({
 
                 {/* Options Review Breakdown */}
                 {parsedOptions.length > 0 ? (
-                  <div className="space-y-2.5 mb-5">
+                  <div className="mb-4 divide-y divide-slate-200 border-y border-slate-200 dark:divide-white/10 dark:border-white/10">
                     {parsedOptions.map((opt, optIdx) => {
                       const isUserChoice = userArr.includes(opt);
                       const isRightChoice = isOptionCorrect(opt, optIdx, q.answer);
 
-                      let optClass = 'p-3.5 rounded-2xl border text-sm font-semibold flex items-center justify-between transition-all ';
+                      let optClass = 'flex items-start gap-3 px-2 py-3 text-sm leading-6 sm:px-3 ';
                       if (isRightChoice) {
-                        optClass += 'bg-emerald-50/90 dark:bg-emerald-950/50 border-emerald-400 dark:border-emerald-500 text-emerald-950 dark:text-emerald-200 ring-1 ring-emerald-400/50';
+                        optClass += 'bg-emerald-50/70 text-emerald-950 dark:bg-emerald-950/30 dark:text-emerald-200';
                       } else if (isUserChoice && !isRightChoice) {
-                        optClass += 'bg-rose-50/90 dark:bg-rose-950/50 border-rose-400 dark:border-rose-500 text-rose-950 dark:text-rose-200 ring-1 ring-rose-400/50';
+                        optClass += 'bg-rose-50/70 text-rose-950 dark:bg-rose-950/30 dark:text-rose-200';
                       } else {
-                        optClass += 'bg-slate-50/60 dark:bg-white/5 border-slate-200/70 dark:border-white/5 text-slate-600 dark:text-slate-400 opacity-60';
+                        optClass += 'text-slate-700 dark:text-slate-300';
                       }
 
                       return (
                         <div key={optIdx} className={optClass}>
-                          <div className="flex items-start space-x-3 w-full">
-                            <span className={`w-7 h-7 rounded-lg text-xs font-black flex items-center justify-center shrink-0 mt-0.5 ${
-                              isRightChoice 
-                                ? 'bg-emerald-500 text-white' 
-                                : (isUserChoice ? 'bg-rose-500 text-white' : 'bg-slate-200 dark:bg-white/10 text-slate-700 dark:text-slate-300')
-                            }`}>
-                              {String.fromCharCode(65 + optIdx)}
-                            </span>
-                            <span className="leading-snug">{opt}</span>
-                          </div>
+                          <span className={`w-5 shrink-0 font-semibold ${isRightChoice ? 'text-emerald-700 dark:text-emerald-300' : isUserChoice ? 'text-rose-700 dark:text-rose-300' : ''}`}>{String.fromCharCode(65 + optIdx)}.</span>
+                          <span className="min-w-0 flex-1">{opt}</span>
+                          {isRightChoice && <CheckCircle2 className="mt-1 h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-300" aria-label="Đáp án đúng" />}
+                          {isUserChoice && !isRightChoice && <XCircle className="mt-1 h-4 w-4 shrink-0 text-rose-700 dark:text-rose-300" aria-label="Bạn đã chọn sai" />}
                         </div>
                       );
                     })}
@@ -368,7 +393,7 @@ export default function ReviewPage({
                 <button
                   type="button"
                   onClick={() => setExpandedExplanations(current => ({ ...current, [idx]: !current[idx] }))}
-                  className="w-full px-4 py-3 rounded-2xl border border-teal-500/30 bg-teal-500/10 text-teal-800 dark:text-teal-200 text-sm font-extrabold flex items-center justify-center gap-2 hover:bg-teal-500/15 transition-colors"
+                  className="inline-flex min-h-11 items-center gap-2 rounded-xl px-2 py-2 text-sm font-semibold text-teal-800 transition-colors hover:bg-teal-50 dark:text-teal-200 dark:hover:bg-teal-950/30"
                   aria-expanded={isExplanationOpen}
                 >
                   <BookOpen className="w-4 h-4" />

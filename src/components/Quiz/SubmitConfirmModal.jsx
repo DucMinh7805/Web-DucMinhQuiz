@@ -37,7 +37,6 @@ export default function SubmitConfirmModal({ isOpen, onClose, onConfirm, onRevie
               <Send className="h-4 w-4" />{isSubmitting ? 'Đang lưu...' : 'Nộp bài'}
             </button>
           </div>
-          <p className="mt-4 text-center text-xs text-slate-500 dark:text-slate-400">Nộp bài sẽ kết thúc lượt làm và mở kết quả.</p>
         </motion.div>
       </div>
     </AnimatePresence>
