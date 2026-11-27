@@ -47,8 +47,13 @@ flowchart LR
 - Đã thử lưu và trở về đúng câu, tải lại trang, nộp, ôn câu sai hoặc bỏ trống, rồi làm lại đủ bộ câu gốc trên bản local dùng dữ liệu mẫu.
 - Đã thử thi thử với đồng hồ, câu nhiều đáp án, đổi câu rồi quay lại và nộp; bảng câu hỏi giữ kín đúng/sai trước khi nộp.
 
+## Tag
+
+- Dùng một kiểu nhãn thống nhất, không gắn icon cho từng tag. Đề không có tag thì không hiện nhãn.
+- Năm dùng màu xám; nguồn đề dùng tím xanh; loại đề dùng xanh ngọc. `VTTU_2026` được hiển thị thành `VTTU` và `2026`.
+- Bộ lọc tên là “Lọc đề”, khớp tag chính xác; không suy đoán tag từ tên đề.
+
 ## Quyết định còn để bàn
 
-- Tag: tên nhóm, màu, icon và cách thể hiện khi đề không có tag.
-- Nhân vật: nét vẽ, bảng màu và bộ biểu cảm có dấu ấn DiamondQuiz. Ảnh hiện tại chỉ là bản tạm.
+- Nhân vật: hai bản phác mới chỉ để so sánh hướng tạo hình. Chưa chọn nhân vật và bộ biểu cảm cuối.
 - Chỉ nghiệm thu giao diện với dữ liệu thật sau khi duyệt bản local; dữ liệu mẫu chưa đại diện cho mọi dạng câu hỏi và độ dài nội dung.

@@ -15,6 +15,14 @@ import UnlockSubjectModal from '../components/Modals/UnlockSubjectModal';
 import ReportIssueModal from '../components/Quiz/ReportIssueModal';
 import { equalPercentages, rebalancePercentages } from '../utils/quizWeights';
 import { listSavedAttempts } from '../utils/quizAttemptCache';
+import { getDeckTags } from '../utils/deckTags';
+
+const tagStyles = {
+  year: 'border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300',
+  source: 'border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-300',
+  type: 'border-teal-200 bg-teal-50 text-teal-800 dark:border-teal-500/30 dark:bg-teal-500/10 dark:text-teal-300',
+  other: 'border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300'
+};
 
 export default function DeckSelectionPage() {
   usePageTitle('Chọn bộ đề');
@@ -123,41 +131,21 @@ export default function DeckSelectionPage() {
     };
   }, [resumeChoice]);
 
-  // 1. Trích xuất tất cả các Tag từ cột F (tab Upde)
+  // Tags from column F in UpDe, normalized by meaning.
   const { availableTags, totalQuestions } = useMemo(() => {
     if (!subject) return { availableTags: [], totalQuestions: 0 };
     
-    const tagSet = new Set();
+    const tags = new Map();
     let qCount = 0;
 
     decks.forEach(deck => {
       qCount += deck?.questionCount || 0;
-      
-      // A. Đọc từ mảng deck.tags (Cột F tab Upde)
-      if (Array.isArray(deck?.tags)) {
-        deck.tags.forEach(t => {
-          const str = String(t || '').trim();
-          if (str && !/^đề\s*\d+/i.test(str) && !/^de\s*\d+/i.test(str)) {
-            tagSet.add(str);
-          }
-        });
-      }
-      
-      // B. Đọc từ chuỗi deck.tag hoặc deck.tags (Cột F tab Upde)
-      const rawTag = typeof deck?.tag === 'string' ? deck.tag : (typeof deck?.tags === 'string' ? deck.tags : '');
-      if (rawTag && rawTag.trim()) {
-        rawTag.split(/[,;|]/).forEach(t => {
-          const str = t.trim();
-          if (str && !/^đề\s*\d+/i.test(str) && !/^de\s*\d+/i.test(str)) {
-            tagSet.add(str);
-          }
-        });
-      }
+      getDeckTags(deck).forEach(tag => tags.set(tag.id, tag));
     });
 
-    const parsedTags = tagSet.size > 0 ? [
+    const parsedTags = tags.size > 0 ? [
       { id: 'all', label: 'Tất cả' },
-      ...Array.from(tagSet).map(t => ({ id: t, label: t }))
+      ...[...tags.values()].sort((a, b) => a.label.localeCompare(b.label, 'vi'))
     ] : [];
 
     return { 
@@ -175,24 +163,7 @@ export default function DeckSelectionPage() {
     );
   }
 
-  // 2. Lọc danh sách đề theo Tag được chọn
-  const filteredDecks = decks.filter(d => {
-    if (activeTag === 'all') return true;
-    
-    // Khớp từ mảng tags
-    if (Array.isArray(d.tags) && d.tags.some(t => String(t).trim().toLowerCase() === activeTag.toLowerCase())) {
-      return true;
-    }
-    // Khớp từ chuỗi tag
-    if (typeof d.tag === 'string' && d.tag.toLowerCase().includes(activeTag.toLowerCase())) {
-      return true;
-    }
-    if (typeof d.tags === 'string' && d.tags.toLowerCase().includes(activeTag.toLowerCase())) {
-      return true;
-    }
-    // Khớp từ tên đề
-    return String(d.title || d.name || '').toLowerCase().includes(activeTag.toLowerCase());
-  });
+  const filteredDecks = decks.filter(deck => activeTag === 'all' || getDeckTags(deck).some(tag => tag.id === activeTag));
 
   const hasPrice = Boolean(subject?.price && subject.price !== 0 && subject.price !== '0' && Number(subject.price) > 0);
 
@@ -293,19 +264,14 @@ export default function DeckSelectionPage() {
       {/* Bộ Lọc Theo Tag (Cột F tab Upde) */}
       {availableTags.length > 1 && (
         <div className="space-y-2.5">
-          <div className="flex items-center space-x-2">
-            <Sparkles className="w-3.5 h-3.5 text-teal-500" />
-            <h3 className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-              Lọc theo chủ đề
-            </h3>
-          </div>
+          <h3 className="text-xs font-semibold tracking-wide text-slate-500 dark:text-slate-400">Lọc đề</h3>
 
           <div className="flex flex-wrap gap-2">
             {availableTags.map(tag => (
               <button
                 key={tag.id}
                 onClick={() => setActiveTag(tag.id)}
-                className={`px-3.5 py-1.5 rounded-2xl text-xs font-extrabold transition-all ${
+                className={`min-h-9 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                   activeTag === tag.id 
                   ? 'bg-teal-700 text-white'
                   : 'bg-white dark:bg-[#0c1222]/80 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-white/10'
@@ -340,6 +306,7 @@ export default function DeckSelectionPage() {
 
             // Hiển thị nguyên bản 100% Tên Đề từ Cột B tab UpDe
             const deckTitle = deck.title || deck.name || `Đề ${index + 1}`;
+            const deckTags = getDeckTags(deck);
             const savedAttempt = savedAttempts.find(attempt => attempt.paths[0] === deck.path);
 
             return (
@@ -365,13 +332,12 @@ export default function DeckSelectionPage() {
                         {deckTitle}
                       </h3>
 
-                      {/* Hiển thị các tag nhỏ của đề */}
-                      {Array.isArray(deck.tags) && deck.tags.map((tag, idx) => (
+                      {deckTags.map(tag => (
                         <span 
-                          key={idx} 
-                          className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-teal-500/10 text-teal-700 dark:text-teal-300 border border-teal-500/20 shrink-0"
+                          key={tag.id}
+                          className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${tagStyles[tag.kind]}`}
                         >
-                          {tag}
+                          {tag.label}
                         </span>
                       ))}
                     </div>
