@@ -5,14 +5,18 @@
 ```mermaid
 flowchart LR
   A[Trang môn] --> B[Chọn một đề]
-  B --> C[Chuẩn bị lượt làm]
+  B --> J{Có bài đang làm dở?}
+  J -- Không --> C[Chuẩn bị lượt làm]
+  J -- Có --> K[Chọn tiếp tục hoặc làm bài mới]
+  K -- Tiếp tục --> F
+  K -- Làm bài mới --> C
   C --> D{Gộp thêm đề?}
   D -- Có --> E[Chọn đề và tỉ lệ]
   E --> C
   D -- Không --> F[Làm bài]
   F --> G{Rời phòng làm bài?}
   G -- Lưu và thoát --> A
-  A -- Tiếp tục --> F
+  A -- Chọn lại đề --> B
   F --> H[Xác nhận nộp]
   H -- Xem câu chưa làm --> F
   H -- Nộp bài --> I[Kết quả và xem lại]
@@ -24,7 +28,8 @@ flowchart LR
 
 | Màn | Việc người học cần làm | Quy tắc giao diện |
 | --- | --- | --- |
-| Trang môn | Nhìn danh sách, chọn đề, tiếp tục lượt dở | Một danh sách liền mạch; tên đề dài được xuống dòng; bộ lọc chỉ hiện khi có tag |
+| Trang môn | Nhìn danh sách, chọn đề | Mỗi đề chỉ có một nút Làm bài; tên đề dài được xuống dòng; bộ lọc chỉ hiện khi có tag |
+| Chọn lượt làm | Tiếp tục bài dở hoặc chuẩn bị bài mới | Chỉ hiện sau khi bấm Làm bài trên đề có lượt đang lưu |
 | Chuẩn bị | Chọn luyện tập hoặc thi thử, thứ tự và số câu | Gộp đề nằm ở bước này để trang môn gọn |
 | Chọn đề gộp | Tìm đề, chọn thêm, tùy chỉnh tỉ lệ nếu muốn | Danh sách cuộn riêng; nút áp dụng dễ chạm; chỉ báo số đề đã chọn |
 | Làm bài | Đọc câu hỏi và chọn đáp án | Ưu tiên nội dung, không lặp tên môn và tên đề; điều hướng và nộp luôn trong tầm tay |

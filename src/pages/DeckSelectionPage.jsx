@@ -40,6 +40,7 @@ export default function DeckSelectionPage() {
   
   const [activeTag, setActiveTag] = useState('all');
   const [selectedDeckForModal, setSelectedDeckForModal] = useState(null);
+  const [resumeChoice, setResumeChoice] = useState(null);
   const [isUnlockModalOpen, setIsUnlockModalOpen] = useState(false);
   const [reportDeck, setReportDeck] = useState(null);
   const [selectedPaths, setSelectedPaths] = useState([]);
@@ -65,6 +66,7 @@ export default function DeckSelectionPage() {
   useEffect(() => {
     setSelectedPaths([]);
     setSelectedDeckForModal(null);
+    setResumeChoice(null);
     setActiveTag('all');
   }, [id]);
   const [sessionConfig, setSessionConfig] = useState({
@@ -85,6 +87,13 @@ export default function DeckSelectionPage() {
   const savedAttempts = useMemo(() => listSavedAttempts({
     userKey: user?.phone || user?.id || 'guest', subjectId: subject?.id
   }), [user?.phone, user?.id, subject?.id]);
+  const openSetup = deck => {
+    setSelectedDeckForModal(deck);
+    setSelectedPaths([deck.path]);
+    setCustomWeights(null);
+    setModalTab('settings');
+    setSessionConfig({ mode: 'tutor', shuffle: true, limit: 'full' });
+  };
   const pickerDecks = selectedDeckForModal
     ? [selectedDeckForModal, ...decks.filter(deck => deck.path && deck.path !== selectedDeckForModal.path)]
       .filter(deck => normalizeKey(deck.title || deck.name || '').includes(normalizeKey(deckSearch)))
@@ -101,6 +110,18 @@ export default function DeckSelectionPage() {
       document.removeEventListener('keydown', closeOnEscape);
     };
   }, [selectedDeckForModal]);
+
+  useEffect(() => {
+    if (!resumeChoice) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const closeOnEscape = event => { if (event.key === 'Escape') setResumeChoice(null); };
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [resumeChoice]);
 
   // 1. Trích xuất tất cả các Tag từ cột F (tab Upde)
   const { availableTags, totalQuestions } = useMemo(() => {
@@ -382,11 +403,6 @@ export default function DeckSelectionPage() {
                 
                 {/* Nút Vào Làm Bài: Tinh gọn, basic */}
                 <div className="flex w-full shrink-0 flex-col items-stretch gap-2 pl-[3.4rem] min-[400px]:flex-row sm:w-auto sm:items-center sm:pl-0 sm:pr-10">
-                  {savedAttempt && isUnlocked && (
-                    <button type="button" onClick={() => navigate(savedAttempt.url)} className="min-h-11 min-w-0 flex-1 whitespace-nowrap rounded-xl bg-teal-700 px-3 py-2.5 text-sm font-semibold text-white hover:bg-teal-800 sm:flex-none">
-                      Tiếp tục · Câu {Math.min(savedAttempt.currentIndex + 1, savedAttempt.totalQuestions)}
-                    </button>
-                  )}
                   {deck.path ? (
                     <button 
                       type="button"
@@ -395,24 +411,17 @@ export default function DeckSelectionPage() {
                           setIsUnlockModalOpen(true);
                           return;
                         }
-                        setSelectedDeckForModal(deck);
-                        setSelectedPaths([deck.path]);
-                        setCustomWeights(null);
-                        setModalTab('settings');
-                        setSessionConfig({
-                          mode: 'tutor',
-                          shuffle: true,
-                          limit: 'full'
-                        });
+                        if (savedAttempt) setResumeChoice({ deck, attempt: savedAttempt });
+                        else openSetup(deck);
                       }}
                       className={`min-h-11 min-w-0 flex-1 whitespace-nowrap px-3 py-2.5 sm:flex-none sm:px-6 rounded-xl font-semibold text-sm shadow-sm transition-colors cursor-pointer text-center flex items-center justify-center ${
                         !isUnlocked
                           ? 'bg-amber-600 text-white hover:bg-amber-700 shadow-amber-500/20'
-                          : savedAttempt ? 'border border-teal-200 bg-white text-teal-800 shadow-none hover:bg-teal-50 dark:border-teal-500/40 dark:bg-transparent dark:text-teal-300' : 'bg-teal-700 text-white hover:bg-teal-800 shadow-teal-700/15'
+                          : 'bg-teal-700 text-white hover:bg-teal-800 shadow-teal-700/15'
                       }`}
                     >
                       {!isUnlocked && <Lock className="w-3.5 h-3.5 mr-1" />}
-                      <span>{!isUnlocked ? 'Mở khóa PRO' : savedAttempt ? 'Làm bài mới' : 'Làm bài'}</span>
+                      <span>{!isUnlocked ? 'Mở khóa PRO' : 'Làm bài'}</span>
                     </button>
                   ) : (
                     <button disabled className="w-full sm:w-auto px-6 py-2.5 bg-slate-100 dark:bg-slate-800 text-slate-400 rounded-2xl font-bold text-xs cursor-not-allowed">
@@ -428,6 +437,25 @@ export default function DeckSelectionPage() {
       )}
 
       <ReportIssueModal open={Boolean(reportDeck)} onClose={() => setReportDeck(null)} deckPath={reportDeck?.path} />
+
+      {resumeChoice && createPortal(
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-sm" onClick={() => setResumeChoice(null)}>
+          <div role="dialog" aria-modal="true" aria-labelledby="resume-choice-title" className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl dark:bg-[#0c1222] sm:p-6" onClick={event => event.stopPropagation()}>
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h2 id="resume-choice-title" className="text-lg font-semibold text-slate-900 dark:text-white">Tiếp tục bài dở?</h2>
+                <p className="mt-2 break-words text-sm leading-relaxed text-slate-600 dark:text-slate-300">{resumeChoice.deck.title || resumeChoice.deck.name}</p>
+                <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Đã lưu ở câu {Math.min(resumeChoice.attempt.currentIndex + 1, resumeChoice.attempt.totalQuestions)}/{resumeChoice.attempt.totalQuestions}</p>
+              </div>
+              <button type="button" aria-label="Đóng lựa chọn làm bài" onClick={() => setResumeChoice(null)} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/10"><X className="h-5 w-5" /></button>
+            </div>
+            <div className="mt-6 flex flex-col gap-2 sm:flex-row-reverse">
+              <button type="button" onClick={() => { const url = resumeChoice.attempt.url; setResumeChoice(null); navigate(url); }} className="min-h-12 flex-1 rounded-xl bg-teal-700 px-4 py-3 text-sm font-semibold text-white hover:bg-teal-800">Tiếp tục</button>
+              <button type="button" onClick={() => { const deck = resumeChoice.deck; setResumeChoice(null); openSetup(deck); }} className="min-h-12 flex-1 rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-white/15 dark:text-white dark:hover:bg-white/5">Làm bài mới</button>
+            </div>
+          </div>
+        </div>, document.body
+      )}
 
       {/* ========================================================================= */}
       {/* 4. MODAL THIẾT LẬP BUỔI THI (UI/UX PRO MAX - RỘNG RÃI & CÔNG TẮC SWITCH) */}
